@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Conversational lathe programmer</title>
-<meta name="claude:search" content="Conversational CNC programming tool for a lathe with a Fanuc control. You pick operations such as bar feed to a tool used as a bar stop (M00), facing, profile turning (G71/G70), ball turning on a stem (G73/G70), drilling (G74), boring, O.D. grooving (G75), I.D. grooving (G75 ID), face grooving (G74), O.D. and I.D. threading (G76), enter dimensions and get G-code at once, plus a 2D preview of the workpiece and toolpaths with a built-in playback simulation that removes material move by move. The profile is drawn by dragging points, with chamfers and radii as corner options. Jobs can be saved and opened as files, and a Simulator button copies the code and opens an online G-code simulator. Similar to a conversational lathe programmer or G-code generator.">
+<meta name="claude:search" content="Conversational CNC programming tool for a lathe with a Fanuc control. You pick operations such as bar feed to a tool used as a bar stop (M00), facing, profile turning (G71/G70), ball turning on a stem (G73/G70), drilling (G74) with optional mouth chamfer, boring, O.D. grooving (G75), I.D. grooving (G75 ID), face grooving (G74), each with optional 45° edge chamfers, O.D. and I.D. threading (G76), enter dimensions and get G-code at once, plus a 2D preview of the workpiece and toolpaths with a built-in playback simulation that removes material move by move. The profile is drawn by dragging points, with chamfers and radii as corner options. Jobs can be saved and opened as files, and a Simulator button copies the code and opens an online G-code simulator. Similar to a conversational lathe programmer or G-code generator.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <style>
@@ -167,17 +167,17 @@ pre .g{color:#7fb2ff}pre .m{color:#ffb380}pre .c{color:#7d8a80;font-style:italic
 {
 const MAT={staal:{l:'Steel C45',vc:200,vf:240},rvs:{l:'Stainless 304',vc:150,vf:180},alu:{l:'Aluminium',vc:400,vf:500},mes:{l:'Brass',vc:250,vf:300},pom:{l:'Plastic POM',vc:300,vf:350}};
 const c96=o=>o.sm!=='G97',c97=o=>o.sm==='G97';
-const SM=['sm','Spindle speed','sel'],CL=['cool','Coolant on (M08)','b'];
+const SM=['sm','Spindle speed','sel'],CL=['cool','Coolant on (M08)','b'],chOn=o=>o.ch>0;
 const T={
  barfeed:{n:'Bar feed',g:'M00',f:[['t','Bar stop tool','T'],['xp','Stop position Ø (X)','mm'],['zp','Stop position Z','mm'],['zc','Clearance Z','mm']],note:'The tool moves to the stop position with the spindle off and the program halts (M00). Open the chuck, push the bar against the tool, close the chuck and press Cycle Start. The bar face then lies at the stop Z: set Stock face at Z above to the same value. Make sure the old bar end is pushed back first, so the tool can reach its position.'},
  face:{n:'Facing',g:'G94',f:[SM,['t','Tool','T'],['vc','Cutting speed','m/min',c96],['n','Spindle speed','rpm',c97],['f','Feed','mm/rev'],['ap','Depth per pass','mm'],['ze','End Z','mm'],['xe','End Ø (past centre)','mm'],CL]},
  contour:{n:'Profile turning',g:'G71 / G70',f:[SM,['t','Roughing','T'],['vc','Vc roughing','m/min',c96],['n','Roughing speed','rpm',c97],['fr','Roughing feed','mm/rev'],['ap','Depth per side','mm'],['e','Retract','mm'],['u','Allowance X (Ø)','mm'],['w','Allowance Z','mm'],['tf','Finishing','T'],['vf','Vc finishing','m/min',c96],['nf','Finishing speed','rpm',c97],['ff','Finishing feed','mm/rev'],['rc','Nose radius comp. G42 when finishing','b'],CL],note:'Profile from front to back: X increases, Z decreases (G71 type I). Let the last point end outside the stock diameter.'},
  ball:{n:'Ball turning',g:'G73 / G70',f:[SM,['t','Roughing','T'],['vc','Vc roughing','m/min',c96],['n','Roughing speed','rpm',c97],['fr','Roughing feed','mm/rev'],['ap','Depth per pass','mm'],['u','Allowance X (Ø)','mm'],['w','Allowance Z','mm'],['dd','Ball Ø','mm'],['zt','Ball tip Z','mm'],['ds','Stem Ø','mm'],['rf','Neck radius','mm'],['ze','Stem end Z','mm'],['bk','Max. back angle of tool','°'],['tf','Finishing','T'],['vf','Vc finishing','m/min',c96],['nf','Finishing speed','rpm',c97],['ff','Finishing feed','mm/rev'],['rc','Nose radius comp. G42 when finishing','b'],CL],note:'Ball on a stem, turned from the tip backwards with pattern repeating (G73), because the profile gets smaller again behind the widest point. Face to the ball tip Z first. Use a 35° insert (VNMG/VBMT) in a 93° holder or a round insert: the tool reaches the back of the ball only up to its back angle (about 50° for a 35° insert). A larger stem Ø or neck radius makes the back flatter.'},
- drill:{n:'Drilling',g:'G74',f:[['t','Tool','T'],['n','Spindle speed','rpm'],['f','Feed','mm/rev'],['dd','Drill Ø','mm'],['z','Drill tip depth Z','mm'],['q','Peck depth','mm'],CL],note:'Drilling always runs at constant spindle speed (G97): at the centre G96 would drive the spindle to its maximum.'},
+ drill:{n:'Drilling',g:'G74',f:[['t','Tool','T'],['n','Spindle speed','rpm'],['f','Feed','mm/rev'],['dd','Drill Ø','mm'],['z','Drill tip depth Z','mm'],['q','Peck depth','mm'],['ch','Mouth chamfer 45° (0 = none)','mm'],['zp','Face Z','mm',chOn],['tc','Chamfer tool','T',chOn],['nc','Chamfer speed','rpm',chOn],['fc','Chamfer feed','mm/rev',chOn],CL],note:'Drilling always runs at constant spindle speed (G97): at the centre G96 would drive the spindle to its maximum. A mouth chamfer is cut afterwards with a separate chamfer tool (tip enters the hole); for very small holes use a spot drill instead.'},
  bore:{n:'Boring',g:'G71 / G70 ID',f:[SM,['t','Roughing','T'],['vc','Vc roughing','m/min',c96],['n','Roughing speed','rpm',c97],['fr','Roughing feed','mm/rev'],['dh','Pre-drilled Ø','mm'],['ap','Depth per side','mm'],['e','Retract','mm'],['u','Allowance X (Ø)','mm'],['w','Allowance Z','mm'],['tf','Finishing','T'],['vf','Vc finishing','m/min',c96],['nf','Finishing speed','rpm',c97],['ff','Finishing feed','mm/rev'],['rc','Nose radius comp. G41 when finishing','b'],CL],note:'Internal profile from the mouth inward: X decreases, Z decreases (G71 type I, negative allowance U). Let the last point end inside the pre-drilled hole, and drill that hole first.'},
- groove:{n:'O.D. grooving',g:'G75',f:[SM,['t','Tool','T'],['vc','Cutting speed','m/min',c96],['n','Spindle speed','rpm',c97],['f','Feed','mm/rev'],['xs','Start Ø','mm'],['xb','Bottom Ø','mm'],['zr','Z right side of groove','mm'],['gw','Groove width','mm'],['bw','Insert width','mm'],['pk','Peck depth X','mm'],CL],note:'Insert measured at its left corner (chuck side). Bottom Ø 0 or slightly less = part-off.'},
- igroove:{n:'I.D. grooving',g:'G75 ID',f:[SM,['t','Tool','T'],['vc','Cutting speed','m/min',c96],['n','Spindle speed','rpm',c97],['f','Feed','mm/rev'],['xs','Start Ø (inside bore)','mm'],['xb','Bottom Ø','mm'],['zr','Z right side of groove','mm'],['gw','Groove width','mm'],['bw','Insert width','mm'],['pk','Peck depth X','mm'],CL],note:'Internal groove, e.g. a circlip groove or thread relief. Start Ø lies just inside the bore (bore Ø − 1 gives 0.5 mm clearance); the bottom Ø is larger. Insert measured at its left corner (chuck side). The tool enters and leaves the bore at the start Ø, so bore the hole first.'},
- fgroove:{n:'Face grooving',g:'G74 face',f:[SM,['t','Tool','T'],['vc','Cutting speed','m/min',c96],['n','Spindle speed','rpm',c97],['f','Feed','mm/rev'],['xo','Outer Ø of groove','mm'],['gw','Groove width (radial)','mm'],['bw','Insert width','mm'],['zs','Start Z','mm'],['zb','Bottom Z','mm'],['pk','Peck depth Z','mm'],CL],note:'Axial groove in the face. Insert measured at its outer corner (largest Ø); the first plunge cuts the outer wall, the next ones step inward. Groove width is measured per side, so the inner Ø = outer Ø − 2 × width. Check that the curvature of your face grooving insert suits this diameter range.'},
+ groove:{n:'O.D. grooving',g:'G75',f:[SM,['t','Tool','T'],['vc','Cutting speed','m/min',c96],['n','Spindle speed','rpm',c97],['f','Feed','mm/rev'],['xs','Start Ø','mm'],['xb','Bottom Ø','mm'],['zr','Z right side of groove','mm'],['gw','Groove width','mm'],['bw','Insert width','mm'],['pk','Peck depth X','mm'],['ch','Edge chamfer 45° (0 = none)','mm'],['dp','Surface Ø','mm',chOn],CL],note:'Insert measured at its left corner (chuck side). Bottom Ø 0 or slightly less = part-off. Edge chamfers are cut after plunging with the corners of the grooving insert: the right edge with the right corner, the left edge with the left corner.'},
+ igroove:{n:'I.D. grooving',g:'G75 ID',f:[SM,['t','Tool','T'],['vc','Cutting speed','m/min',c96],['n','Spindle speed','rpm',c97],['f','Feed','mm/rev'],['xs','Start Ø (inside bore)','mm'],['xb','Bottom Ø','mm'],['zr','Z right side of groove','mm'],['gw','Groove width','mm'],['bw','Insert width','mm'],['pk','Peck depth X','mm'],['ch','Edge chamfer 45° (0 = none)','mm'],['dp','Bore Ø','mm',chOn],CL],note:'Internal groove, e.g. a circlip groove or thread relief. Start Ø lies just inside the bore (bore Ø − 1 gives 0.5 mm clearance); the bottom Ø is larger. Insert measured at its left corner (chuck side). The tool enters and leaves the bore at the start Ø, so bore the hole first.'},
+ fgroove:{n:'Face grooving',g:'G74 face',f:[SM,['t','Tool','T'],['vc','Cutting speed','m/min',c96],['n','Spindle speed','rpm',c97],['f','Feed','mm/rev'],['xo','Outer Ø of groove','mm'],['gw','Groove width (radial)','mm'],['bw','Insert width','mm'],['zs','Start Z','mm'],['zb','Bottom Z','mm'],['pk','Peck depth Z','mm'],['ch','Edge chamfer 45° (0 = none)','mm'],['zp','Face Z','mm',chOn],CL],note:'Axial groove in the face. Insert measured at its outer corner (largest Ø); the first plunge cuts the outer wall, the next ones step inward. Groove width is measured per side, so the inner Ø = outer Ø − 2 × width. Check that the curvature of your face grooving insert suits this diameter range.'},
  thread:{n:'O.D. threading',g:'G76',f:[['t','Tool','T'],['n','Spindle speed','rpm'],['d','Major Ø','mm'],['p','Pitch','mm'],['zs','Start Z','mm'],['ze','End Z','mm'],['d1','First cut','mm'],['q','Minimum cut','mm'],['r','Finishing allowance','mm'],['m','Spring passes','×'],CL],note:'Metric external thread 60°, always at constant spindle speed (G97) so every pass follows the same thread. Thread depth 0.6134 × pitch. Start at least 3 × pitch in front of the workpiece.'},
  ithread:{n:'I.D. threading',g:'G76 ID',f:[['t','Tool','T'],['n','Spindle speed','rpm'],['d','Nominal Ø','mm'],['p','Pitch','mm'],['zs','Start Z','mm'],['ze','End Z','mm'],['d1','First cut','mm'],['q','Minimum cut','mm'],['r','Finishing allowance','mm'],['m','Spring passes','×'],CL],note:'Metric internal thread 60°, always at constant spindle speed (G97). Bore the core hole first to nominal Ø − 1.0825 × pitch. Thread depth 0.5413 × pitch. Start at least 3 × pitch in front of the workpiece.'}
 };
@@ -187,10 +187,10 @@ const def=(type,mat)=>{const M=MAT[mat]||MAT.staal;return Object.assign({type,sm
  face:{type,t:1,vc:M.vc,f:0.2,ap:0.5,ze:0,xe:-1.6},
  contour:{type,t:1,vc:M.vc,fr:0.25,ap:2,e:0.5,u:0.4,w:0.1,tf:2,vf:M.vf,ff:0.1,rc:1,pts:[[16,0],[20,-2],[20,-20,'R',1],[30,-20,'C',1],[30,-40],[36,-43],[36,-55],[52,-55]]},
  ball:{type,t:11,vc:M.vc,fr:0.2,ap:1.5,u:0.4,w:0.1,dd:30,zt:0,ds:18,rf:3,ze:-40,bk:50,tf:12,vf:M.vf,ff:0.08,rc:1},
- drill:{type,t:5,n:1000,f:0.12,dd:8,z:-25,q:5},
- groove:{type,t:3,vc:Math.round(M.vc*0.6),f:0.06,xs:22,xb:17,zr:-12,gw:4,bw:3,pk:1},
- igroove:{type,t:8,vc:Math.round(M.vc*0.5),f:0.05,xs:27,xb:32,zr:-6,gw:3,bw:2,pk:0.5},
- fgroove:{type,t:9,vc:Math.round(M.vc*0.5),f:0.05,xo:40,gw:4,bw:3,zs:2,zb:-3,pk:1},
+ drill:{type,t:5,n:1000,f:0.12,dd:8,z:-25,q:5,ch:0,zp:0,tc:13,nc:800,fc:0.08},
+ groove:{type,t:3,vc:Math.round(M.vc*0.6),f:0.06,xs:22,xb:17,zr:-12,gw:4,bw:3,pk:1,ch:0,dp:20},
+ igroove:{type,t:8,vc:Math.round(M.vc*0.5),f:0.05,xs:27,xb:32,zr:-6,gw:3,bw:2,pk:0.5,ch:0,dp:28},
+ fgroove:{type,t:9,vc:Math.round(M.vc*0.5),f:0.05,xo:40,gw:4,bw:3,zs:2,zb:-3,pk:1,ch:0,zp:0},
  thread:{type,t:4,n:800,d:20,p:1.5,zs:4.5,ze:-11,d1:0.25,q:0.05,r:0.05,m:1},
  bore:{type,t:6,vc:Math.round(M.vc*0.8),fr:0.15,dh:18,ap:1,e:0.3,u:0.3,w:0.05,tf:6,vf:Math.round(M.vf*0.8),ff:0.08,rc:1,pts:[[30,0],[28,-1],[28,-12,'R',0.8],[22,-12],[22,-25],[16,-25]]},
  ithread:{type,t:7,n:600,d:24,p:1.5,zs:4.5,ze:-14,d1:0.2,q:0.05,r:0.05,m:1}
@@ -349,24 +349,43 @@ function gen(){
    a(`G0 X0. Z${f3(K.zf+2)}${M8}`);a('G74 R0.5');
    a(`G74 Z${f3(o.z)} Q${um(o.q)} F${f3(o.f)}`);a(`G0 Z${f3(K.zf+5)}`);
    if(o.z>=K.zf)W.push(`${i+1}. Drilling: depth Z${f3(o.z)} is in front of the workpiece.`);
-   I[i]=`Vc ${nf(Math.PI*o.dd*o.n/1000)} m/min · feed ${nf(o.n*o.f)} mm/min · ${Math.max(1,Math.ceil((K.zf+2-o.z)/Math.max(o.q,0.01)))} pecks`;
+   if(o.ch>0){const c=o.ch,e=0.5;
+    a('(MOUTH CHAMFER)');a('G28 U0.');a('G28 W0.');a(tc(o.tc));a(`G97 S${Math.round(o.nc)} M03`);
+    a(`G0 X${f3(o.dd+2*c+2*e)} Z${f3(o.zp+2)}`);a(`G0 Z${f3(o.zp+e)}`);
+    a(`G1 X${f3(o.dd)} Z${f3(o.zp-c)} F${f3(o.fc)}`);a(`G0 X${f3(Math.max(0,o.dd-1))}`);a(`G0 Z${f3(o.zp+5)}`);
+    if(o.dd-1<=0)W.push(`${i+1}. Drilling: the hole is too small for a chamfer tool, use a spot drill.`);
+    if(o.zp>K.zf+1e-6)W.push(`${i+1}. Drilling: face Z${f3(o.zp)} lies in front of the stock face (Z${f3(K.zf)}).`);
+    if(o.z>o.zp-c)W.push(`${i+1}. Drilling: the chamfer is deeper than the hole.`)}
+   I[i]=`Vc ${nf(Math.PI*o.dd*o.n/1000)} m/min · feed ${nf(o.n*o.f)} mm/min · ${Math.max(1,Math.ceil((K.zf+2-o.z)/Math.max(o.q,0.01)))} pecks${o.ch>0?` · mouth chamfer ${fmt(o.ch)}×45° (${tc(o.tc)})`:''}`;
   }
   if(o.type==='groove'){
    const ze=o.zr-o.gw;css(o.t,o.vc,o.n);
    a(`G0 X${f3(Math.max(K.d,o.xs)+2)} Z${f3(o.zr-o.bw)}${M8}`);a(`G0 X${f3(o.xs)}`);a('G75 R0.5');
    if(o.gw>o.bw+1e-6)a(`G75 X${f3(o.xb)} Z${f3(ze)} P${um(o.pk)} Q${um(o.bw*0.8)} F${f3(o.f)}`);
    else a(`G75 X${f3(o.xb)} P${um(o.pk)} F${f3(o.f)}`);
+   if(o.ch>0){const c=o.ch,e=0.5,dp=o.dp;
+    a('(EDGE CHAMFERS)');
+    a(`G0 Z${f3(o.zr+c+e-o.bw)}`);a(`G0 X${f3(dp+2*e)}`);a(`G1 X${f3(dp-2*c)} Z${f3(o.zr-o.bw)} F${f3(o.f)}`);a(`G0 X${f3(o.xs)}`);
+    a(`G0 Z${f3(ze-c-e)}`);a(`G0 X${f3(dp+2*e)}`);a(`G1 X${f3(dp-2*c)} Z${f3(ze)}`);a(`G0 X${f3(o.xs)}`);
+    if(o.xs<dp+2*e-1e-6)W.push(`${i+1}. O.D. grooving: start Ø must be at least 1 mm above the surface Ø for the chamfers.`);
+    if(c>=(dp-o.xb)/2)W.push(`${i+1}. O.D. grooving: the chamfer is as deep as the groove.`)}
    a(`G0 X${f3(Math.max(K.d,o.xs)+5)}`);
    if(o.gw<o.bw-1e-6)W.push(`${i+1}. O.D. grooving: groove is narrower than the insert.`);
    if(o.xb>=o.xs)W.push(`${i+1}. O.D. grooving: bottom Ø must be smaller than start Ø.`);
    const pl=o.gw>o.bw?1+Math.ceil((o.gw-o.bw)/(o.bw*0.8)):1;
-   I[i]=`${pl} plunge${pl==1?'':'s'} · ${spd(o.xs,Math.max(o.xb,1))}`;
+   I[i]=`${pl} plunge${pl==1?'':'s'}${o.ch>0?` + 2 chamfers ${fmt(o.ch)}×45°`:''} · ${spd(o.xs,Math.max(o.xb,1))}`;
   }
   if(o.type==='igroove'){
    const ze=o.zr-o.gw;css(o.t,o.vc,o.n);
    a(`G0 X${f3(o.xs)} Z${f3(K.zf+2)}${M8}`);a(`G0 Z${f3(o.zr-o.bw)}`);a('G75 R0.3');
    if(o.gw>o.bw+1e-6)a(`G75 X${f3(o.xb)} Z${f3(ze)} P${um(o.pk)} Q${um(o.bw*0.8)} F${f3(o.f)}`);
    else a(`G75 X${f3(o.xb)} P${um(o.pk)} F${f3(o.f)}`);
+   if(o.ch>0){const c=o.ch,e=0.5,dp=o.dp;
+    a('(EDGE CHAMFERS)');
+    a(`G0 Z${f3(o.zr+c+e-o.bw)}`);a(`G0 X${f3(dp-2*e)}`);a(`G1 X${f3(dp+2*c)} Z${f3(o.zr-o.bw)} F${f3(o.f)}`);a(`G0 X${f3(o.xs)}`);
+    a(`G0 Z${f3(ze-c-e)}`);a(`G0 X${f3(dp-2*e)}`);a(`G1 X${f3(dp+2*c)} Z${f3(ze)}`);a(`G0 X${f3(o.xs)}`);
+    if(o.xs>dp-2*e+1e-6)W.push(`${i+1}. I.D. grooving: start Ø must be at least 1 mm below the bore Ø for the chamfers.`);
+    if(c>=(o.xb-dp)/2)W.push(`${i+1}. I.D. grooving: the chamfer is as deep as the groove.`)}
    a(`G0 Z${f3(K.zf+5)}`);
    if(o.gw<o.bw-1e-6)W.push(`${i+1}. I.D. grooving: groove is narrower than the insert.`);
    if(o.xb<=o.xs)W.push(`${i+1}. I.D. grooving: bottom Ø must be larger than start Ø.`);
@@ -374,13 +393,20 @@ function gen(){
    if(o.xb>=K.d)W.push(`${i+1}. I.D. grooving: bottom Ø${f3(o.xb)} reaches the stock Ø${f3(K.d)}.`);
    if(o.zr-o.bw>=K.zf)W.push(`${i+1}. I.D. grooving: the groove starts in front of the workpiece.`);
    const pl=o.gw>o.bw?1+Math.ceil((o.gw-o.bw)/(o.bw*0.8)):1;
-   I[i]=`${pl} plunge${pl==1?'':'s'} · groove depth ${f3((o.xb-o.xs)/2)} per side · ${spd(Math.max(o.xs,1),o.xb)}`;
+   I[i]=`${pl} plunge${pl==1?'':'s'}${o.ch>0?` + 2 chamfers ${fmt(o.ch)}×45°`:''} · groove depth ${f3((o.xb-o.xs)/2)} per side · ${spd(Math.max(o.xs,1),o.xb)}`;
   }
   if(o.type==='fgroove'){
    const xi=o.xo-2*o.gw;css(o.t,o.vc,o.n);
    a(`G0 X${f3(o.xo)} Z${f3(o.zs)}${M8}`);a('G74 R0.3');
    if(o.gw>o.bw+1e-6)a(`G74 X${f3(o.xo-2*(o.gw-o.bw))} Z${f3(o.zb)} P${um(o.bw*0.8)} Q${um(o.pk)} F${f3(o.f)}`);
    else a(`G74 Z${f3(o.zb)} Q${um(o.pk)} F${f3(o.f)}`);
+   if(o.ch>0){const c=o.ch,e=0.5,zp=o.zp;
+    a('(EDGE CHAMFERS)');
+    a(`G0 X${f3(o.xo+2*c+2*e)}`);a(`G0 Z${f3(zp+e)}`);a(`G1 X${f3(o.xo)} Z${f3(zp-c)} F${f3(o.f)}`);a(`G0 Z${f3(o.zs)}`);
+    a(`G0 X${f3(xi-2*c-2*e+2*o.bw)}`);a(`G0 Z${f3(zp+e)}`);a(`G1 X${f3(xi+2*o.bw)} Z${f3(zp-c)}`);a(`G0 Z${f3(o.zs)}`);
+    if(o.zs<zp+e-1e-6)W.push(`${i+1}. Face grooving: start Z must be at least 0.5 mm in front of the face Z for the chamfers.`);
+    if(c>=zp-o.zb)W.push(`${i+1}. Face grooving: the chamfer is as deep as the groove.`);
+    if(xi-2*c<0)W.push(`${i+1}. Face grooving: the inner chamfer reaches past the centre.`)}
    a(`G0 Z${f3(Math.max(o.zs,K.zf+5))}`);
    if(o.gw<o.bw-1e-6)W.push(`${i+1}. Face grooving: groove is narrower than the insert.`);
    if(o.zb>=o.zs)W.push(`${i+1}. Face grooving: bottom Z must lie behind start Z.`);
@@ -388,7 +414,7 @@ function gen(){
    if(o.xo>K.d)W.push(`${i+1}. Face grooving: outer Ø${f3(o.xo)} is larger than the stock Ø${f3(K.d)}.`);
    if(xi<0)W.push(`${i+1}. Face grooving: groove is wider than the radius, the inner Ø would be below 0.`);
    const pl=o.gw>o.bw?1+Math.ceil((o.gw-o.bw)/(o.bw*0.8)):1;
-   I[i]=`${pl} plunge${pl==1?'':'s'} · groove Ø${f3(Math.max(0,xi))} to Ø${f3(o.xo)} · depth ${f3(Math.max(0,K.zf-o.zb))} · ${spd(o.xo,Math.max(xi,1))}`;
+   I[i]=`${pl} plunge${pl==1?'':'s'}${o.ch>0?` + 2 chamfers ${fmt(o.ch)}×45°`:''} · groove Ø${f3(Math.max(0,xi))} to Ø${f3(o.xo)} · depth ${f3(Math.max(0,K.zf-o.zb))} · ${spd(o.xo,Math.max(xi,1))}`;
   }
   if(o.type==='thread'){
    const t=thr(o);a(tc(o.t));a(`G97 S${Math.round(o.n)} M03`);
@@ -422,6 +448,8 @@ function geo(){
  const K=S.stock,R=K.d/2,cut=[],paths=[],teeth=[];
  S.ops.forEach((o,i)=>{
   const s=[],C=(a,b)=>s.push([a,b,0]),G=(a,b)=>s.push([a,b,1]);
+  /* 45° chamfer: P1 on the surface, P2 on the wall, Kc the sharp edge it removes, ret a safe point to come from and go back to */
+  const CH=(P1,P2,Kc,ret)=>{const dx=P1[0]-P2[0],dy=P1[1]-P2[1],l=Math.hypot(dx,dy)||1,L=[P1[0]+dx/l*0.7,P1[1]+dy/l*0.7];cut.push([Kc,P1,P2]);G(ret,L);s.push([L,P2,0,Kc]);G(P2,ret)};
   if(o.type==='barfeed'){G([o.zp+o.zc,o.xp/2],[o.zp,o.xp/2]);G([o.zp,o.xp/2],[o.zp+o.zc,o.xp/2])}
   if(o.type==='face'){
    cut.push([[o.ze,o.xe/2],[K.zf+1,o.xe/2],[K.zf+1,R+1],[o.ze,R+1]]);
@@ -462,21 +490,25 @@ function geo(){
    const r=o.dd/2,tip=r*Math.tan(31*Math.PI/180);
    cut.push([[K.zf+1,0],[K.zf+1,r],[o.z+tip,r],[o.z,0]]);
    G([K.zf+2,0.15],[K.zf+0.5,0.15]);C([K.zf+0.5,0.15],[o.z,0.15]);G([o.z,0.15],[K.zf+2,0.15]);
+   if(o.ch>0){const c=o.ch;CH([o.zp,r+c],[o.zp-c,r],[o.zp,r],[o.zp+2,r+c+1])}
   }
   if(o.type==='groove'){
    const ze=o.zr-o.gw;cut.push([[ze,o.xb/2],[o.zr,o.xb/2],[o.zr,R+1],[ze,R+1]]);
    const n=o.gw>o.bw?1+Math.ceil((o.gw-o.bw)/(o.bw*0.8)):1;
    for(let k=0;k<n;k++){const z=Math.max(ze,o.zr-o.bw-k*o.bw*0.8)+o.bw/2;G([z,o.xs/2+1],[z,o.xs/2]);C([z,o.xs/2],[z,o.xb/2]);G([z,o.xb/2],[z,o.xs/2+1])}
+   if(o.ch>0){const c=o.ch,r=o.dp/2,up=o.xs/2+1;CH([o.zr+c,r],[o.zr,r-c],[o.zr,r],[o.zr,up]);CH([ze-c,r],[ze,r-c],[ze,r],[ze,up])}
   }
   if(o.type==='igroove'){
    const ze=o.zr-o.gw,rs=Math.max(0,o.xs/2-0.5);cut.push([[ze,o.xs/2],[o.zr,o.xs/2],[o.zr,o.xb/2],[ze,o.xb/2]]);
    const n=o.gw>o.bw?1+Math.ceil((o.gw-o.bw)/(o.bw*0.8)):1;
    for(let k=0;k<n;k++){const z=Math.max(ze,o.zr-o.bw-k*o.bw*0.8)+o.bw/2;G([z,rs],[z,o.xs/2]);C([z,o.xs/2],[z,o.xb/2]);G([z,o.xb/2],[z,rs])}
+   if(o.ch>0){const c=o.ch,r=o.dp/2;CH([o.zr+c,r],[o.zr,r+c],[o.zr,r],[o.zr,rs]);CH([ze-c,r],[ze,r+c],[ze,r],[ze,rs])}
   }
   if(o.type==='fgroove'){
    const ri=Math.max(0,o.xo/2-o.gw),ro2=o.xo/2;cut.push([[o.zb,ri],[K.zf+1,ri],[K.zf+1,ro2],[o.zb,ro2]]);
    const n=o.gw>o.bw?1+Math.ceil((o.gw-o.bw)/(o.bw*0.8)):1;
    for(let k=0;k<n;k++){const c=Math.max(ri+o.bw,ro2-k*o.bw*0.8)-o.bw/2;G([o.zs+1,c],[o.zs,c]);C([o.zs,c],[o.zb,c]);G([o.zb,c],[o.zs+1,c])}
+   if(o.ch>0){const c=o.ch,zp=o.zp,zo=o.zs+1;CH([zp,ro2+c],[zp-c,ro2],[zp,ro2],[zo,ro2+c]);CH([zp,ri-c],[zp-c,ri],[zp,ri],[zo,Math.max(0,ri-c)])}
   }
   if(o.type==='thread'){
    const t=thr(o),ro=o.d/2,ri=t.minor/2,za=Math.min(o.zs,0),tp=[[za,ro]];
@@ -496,15 +528,16 @@ const sv=document.getElementById('sv');
 const sim={on:false,playing:false,t:0,segs:[],total:0,speed:1,raf:0,lt:0};
 function buildSim(){
  const g=geo(),L=[];let prev=null;
- S.ops.forEach((o,i)=>(g.paths[i]||[]).forEach(([a,b,r])=>{
+ S.ops.forEach((o,i)=>(g.paths[i]||[]).forEach(([a,b,r,k])=>{
   if(prev&&Math.hypot(a[0]-prev[0],a[1]-prev[1])>1e-3)L.push({a:prev,b:a,r:1,op:i,o});
-  if(Math.hypot(b[0]-a[0],b[1]-a[1])>1e-6)L.push({a,b,r,op:i,o});prev=b}));
+  if(Math.hypot(b[0]-a[0],b[1]-a[1])>1e-6)L.push({a,b,r,k,op:i,o});prev=b}));
  let t=0;L.forEach(s=>{const v=s.r?150:/thread/.test(s.o.type)?60:15;s.t0=t;s.d=Math.hypot(s.b[0]-s.a[0],s.b[1]-s.a[1])/v;t+=s.d});
  sim.segs=L;sim.total=t;
 }
 function simAt(t){const L=sim.segs;let j=0;while(j<L.length-1&&L[j].t0+L[j].d<t)j++;const s=L[j];if(!s)return null;const f=s.d?Math.max(0,Math.min(1,(t-s.t0)/s.d)):1;return{j,s,f,p:[s.a[0]+f*(s.b[0]-s.a[0]),s.a[1]+f*(s.b[1]-s.a[1])]}}
 /* area a cutting move has cleared, in (z, radius) */
 function remPoly(s,b){const a=s.a,o=s.o,K=S.stock,top=K.d/2+2;
+ if(s.k)return[a,b,s.k];
  if(o.type==='face')return[a,b,[K.zf+2,b[1]],[K.zf+2,a[1]]];
  if(o.type==='contour'||o.type==='ball')return[a,b,[b[0],top],[a[0],top]];
  if(o.type==='bore'){const rh=Math.max(0,o.dh/2);return[a,b,[b[0],rh],[a[0],rh]]}
@@ -748,7 +781,7 @@ opsEl.addEventListener('input',e=>{const el=e.target,o=S.ops[+el.dataset.i];if(!
   syncVals(+el.dataset.i)}
  else if(el.dataset.cv!=null){if(o.pts[selPt]){o.pts[selPt][3]=Math.max(0,v);const tg=document.querySelector(`#ops tr[data-j="${selPt}"] .tag`);if(tg)tg.textContent=o.pts[selPt][2]+fmt(Math.max(0,v))}}
  else o[el.dataset.k]=v;out()});
-opsEl.addEventListener('change',snap);
+opsEl.addEventListener('change',e=>{snap();if(e.target.dataset.k==='ch')document.getElementById('ops').innerHTML=opsHTML()});
 opsEl.addEventListener('focusin',e=>{const tr=e.target.closest('tr[data-j]');if(!tr||+tr.dataset.j===selPt)return;selPt=+tr.dataset.j;markSel(S.sel);draw()});
 opsEl.addEventListener('click',e=>{const b=e.target.closest('[data-act]');
  if(!b){const tr=e.target.closest('tr[data-j]');if(tr&&+tr.dataset.j!==selPt){selPt=+tr.dataset.j;markSel(S.sel);draw()}return}
