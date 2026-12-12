@@ -1,0 +1,25 @@
+# Lathe G-code generator
+
+A conversational programmer for a CNC lathe with a Fanuc control. Pick operations, enter dimensions, and get G-code straight away, with a 2D preview of the workpiece and toolpaths and a move-by-move simulation.
+
+Everything is one self-contained file: `index.html`. Open it in a browser, no build step.
+
+## Operations
+
+- Bar feed (M00): tool as bar stop, feed the bar by hand
+- Facing (G94)
+- Profile turning (G71 / G70), with chamfers and radii, points draggable in the drawing
+- Drilling (G74)
+- Boring (G71 / G70 ID)
+- O.D. grooving (G75), I.D. grooving (G75 ID), face grooving (G74)
+- O.D. and I.D. threading (G76)
+
+## Conventions
+
+- Dimensions in mm, X as diameter, feed per revolution (G99)
+- G96 constant surface speed with a G50 limit, or G97 constant spindle speed per operation
+- Each operation ends with G28 U0. / G28 W0. and M01
+
+Jobs can be saved and opened as `.json` files, and the G-code can be copied, downloaded, or opened in an online simulator.
+
+Cutting data are starting values for carbide tools. Always check generated code in a simulation or with a dry run, and match the zero point, tool positions and G28 use to your own machine.
