@@ -9,6 +9,7 @@ Everything is one self-contained file: `index.html`. Open it in a browser, no bu
 - Bar feed (M00): tool as bar stop, feed the bar by hand
 - Facing (G94)
 - Profile turning (G71 / G70), with chamfers and radii, points draggable in the drawing
+- Ball turning on a stem (G73 / G70), with neck radius and a tool reach check
 - Drilling (G74)
 - Boring (G71 / G70 ID)
 - O.D. grooving (G75), I.D. grooving (G75 ID), face grooving (G74)

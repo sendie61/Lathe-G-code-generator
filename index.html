@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Conversational lathe programmer</title>
-<meta name="claude:search" content="Conversational CNC programming tool for a lathe with a Fanuc control. You pick operations such as bar feed to a tool used as a bar stop (M00), facing, profile turning (G71/G70), drilling (G74), boring, O.D. grooving (G75), I.D. grooving (G75 ID), face grooving (G74), O.D. and I.D. threading (G76), enter dimensions and get G-code at once, plus a 2D preview of the workpiece and toolpaths with a built-in playback simulation that removes material move by move. The profile is drawn by dragging points, with chamfers and radii as corner options. Jobs can be saved and opened as files, and a Simulator button copies the code and opens an online G-code simulator. Similar to a conversational lathe programmer or G-code generator.">
+<meta name="claude:search" content="Conversational CNC programming tool for a lathe with a Fanuc control. You pick operations such as bar feed to a tool used as a bar stop (M00), facing, profile turning (G71/G70), ball turning on a stem (G73/G70), drilling (G74), boring, O.D. grooving (G75), I.D. grooving (G75 ID), face grooving (G74), O.D. and I.D. threading (G76), enter dimensions and get G-code at once, plus a 2D preview of the workpiece and toolpaths with a built-in playback simulation that removes material move by move. The profile is drawn by dragging points, with chamfers and radii as corner options. Jobs can be saved and opened as files, and a Simulator button copies the code and opens an online G-code simulator. Similar to a conversational lathe programmer or G-code generator.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <style>
@@ -172,6 +172,7 @@ const T={
  barfeed:{n:'Bar feed',g:'M00',f:[['t','Bar stop tool','T'],['xp','Stop position Ø (X)','mm'],['zp','Stop position Z','mm'],['zc','Clearance Z','mm']],note:'The tool moves to the stop position with the spindle off and the program halts (M00). Open the chuck, push the bar against the tool, close the chuck and press Cycle Start. The bar face then lies at the stop Z: set Stock face at Z above to the same value. Make sure the old bar end is pushed back first, so the tool can reach its position.'},
  face:{n:'Facing',g:'G94',f:[SM,['t','Tool','T'],['vc','Cutting speed','m/min',c96],['n','Spindle speed','rpm',c97],['f','Feed','mm/rev'],['ap','Depth per pass','mm'],['ze','End Z','mm'],['xe','End Ø (past centre)','mm'],CL]},
  contour:{n:'Profile turning',g:'G71 / G70',f:[SM,['t','Roughing','T'],['vc','Vc roughing','m/min',c96],['n','Roughing speed','rpm',c97],['fr','Roughing feed','mm/rev'],['ap','Depth per side','mm'],['e','Retract','mm'],['u','Allowance X (Ø)','mm'],['w','Allowance Z','mm'],['tf','Finishing','T'],['vf','Vc finishing','m/min',c96],['nf','Finishing speed','rpm',c97],['ff','Finishing feed','mm/rev'],['rc','Nose radius comp. G42 when finishing','b'],CL],note:'Profile from front to back: X increases, Z decreases (G71 type I). Let the last point end outside the stock diameter.'},
+ ball:{n:'Ball turning',g:'G73 / G70',f:[SM,['t','Roughing','T'],['vc','Vc roughing','m/min',c96],['n','Roughing speed','rpm',c97],['fr','Roughing feed','mm/rev'],['ap','Depth per pass','mm'],['u','Allowance X (Ø)','mm'],['w','Allowance Z','mm'],['dd','Ball Ø','mm'],['zt','Ball tip Z','mm'],['ds','Stem Ø','mm'],['rf','Neck radius','mm'],['ze','Stem end Z','mm'],['bk','Max. back angle of tool','°'],['tf','Finishing','T'],['vf','Vc finishing','m/min',c96],['nf','Finishing speed','rpm',c97],['ff','Finishing feed','mm/rev'],['rc','Nose radius comp. G42 when finishing','b'],CL],note:'Ball on a stem, turned from the tip backwards with pattern repeating (G73), because the profile gets smaller again behind the widest point. Face to the ball tip Z first. Use a 35° insert (VNMG/VBMT) in a 93° holder or a round insert: the tool reaches the back of the ball only up to its back angle (about 50° for a 35° insert). A larger stem Ø or neck radius makes the back flatter.'},
  drill:{n:'Drilling',g:'G74',f:[['t','Tool','T'],['n','Spindle speed','rpm'],['f','Feed','mm/rev'],['dd','Drill Ø','mm'],['z','Drill tip depth Z','mm'],['q','Peck depth','mm'],CL],note:'Drilling always runs at constant spindle speed (G97): at the centre G96 would drive the spindle to its maximum.'},
  bore:{n:'Boring',g:'G71 / G70 ID',f:[SM,['t','Roughing','T'],['vc','Vc roughing','m/min',c96],['n','Roughing speed','rpm',c97],['fr','Roughing feed','mm/rev'],['dh','Pre-drilled Ø','mm'],['ap','Depth per side','mm'],['e','Retract','mm'],['u','Allowance X (Ø)','mm'],['w','Allowance Z','mm'],['tf','Finishing','T'],['vf','Vc finishing','m/min',c96],['nf','Finishing speed','rpm',c97],['ff','Finishing feed','mm/rev'],['rc','Nose radius comp. G41 when finishing','b'],CL],note:'Internal profile from the mouth inward: X decreases, Z decreases (G71 type I, negative allowance U). Let the last point end inside the pre-drilled hole, and drill that hole first.'},
  groove:{n:'O.D. grooving',g:'G75',f:[SM,['t','Tool','T'],['vc','Cutting speed','m/min',c96],['n','Spindle speed','rpm',c97],['f','Feed','mm/rev'],['xs','Start Ø','mm'],['xb','Bottom Ø','mm'],['zr','Z right side of groove','mm'],['gw','Groove width','mm'],['bw','Insert width','mm'],['pk','Peck depth X','mm'],CL],note:'Insert measured at its left corner (chuck side). Bottom Ø 0 or slightly less = part-off.'},
@@ -185,6 +186,7 @@ const def=(type,mat)=>{const M=MAT[mat]||MAT.staal;return Object.assign({type,sm
  barfeed:{type,cool:0,t:10,xp:0,zp:1,zc:5},
  face:{type,t:1,vc:M.vc,f:0.2,ap:0.5,ze:0,xe:-1.6},
  contour:{type,t:1,vc:M.vc,fr:0.25,ap:2,e:0.5,u:0.4,w:0.1,tf:2,vf:M.vf,ff:0.1,rc:1,pts:[[16,0],[20,-2],[20,-20,'R',1],[30,-20,'C',1],[30,-40],[36,-43],[36,-55],[52,-55]]},
+ ball:{type,t:11,vc:M.vc,fr:0.2,ap:1.5,u:0.4,w:0.1,dd:30,zt:0,ds:18,rf:3,ze:-40,bk:50,tf:12,vf:M.vf,ff:0.08,rc:1},
  drill:{type,t:5,n:1000,f:0.12,dd:8,z:-25,q:5},
  groove:{type,t:3,vc:Math.round(M.vc*0.6),f:0.06,xs:22,xb:17,zr:-12,gw:4,bw:3,pk:1},
  igroove:{type,t:8,vc:Math.round(M.vc*0.5),f:0.05,xs:27,xb:32,zr:-6,gw:3,bw:2,pk:0.5},
@@ -212,6 +214,16 @@ const levels=(o,K)=>{const r0=o.pts[0][0]/2+o.u/2,L=[];if(o.ap>0)for(let r=K.d/2
 const levelsB=o=>{const top=Math.max(...o.pts.map(q=>+q[0]))/2-o.u/2,L=[];if(o.ap>0&&o.dh>0)for(let r=o.dh/2+o.ap;r<top-1e-6&&L.length<200;r+=o.ap)L.push(r);if(o.dh>0&&top>o.dh/2+1e-6)L.push(top);return L};
 const zAt=(poly,r)=>{for(let j=1;j<poly.length;j++){const a=poly[j-1][1],b=poly[j][1];if(a!==b&&(r-a)*(r-b)<=0)return poly[j-1][0]+(r-a)/(b-a)*(poly[j][0]-poly[j-1][0])}return poly[poly.length-1][0]};
 const thrI=o=>{const h=0.5413*o.p,k=Math.max(0,h-o.r),n=o.d1>0?Math.max(1,Math.ceil((k/o.d1)**2)):1;return{h,minor:o.d-1.0825*o.p,n}};
+/* ball on a stem in (z, radius): ball arc, optional neck fillet, stem; ang = steepest back angle the tool must reach */
+const ballG=o=>{const Rb=o.dd/2,rs=Math.max(0,Math.min(o.ds/2,Rb-1e-3)),rf=Math.max(0,+o.rf||0),zc=o.zt-Rb;let t,s,fc=null;
+ if(rf>0){const fr=rs+rf,fz=zc-Math.sqrt(Math.max(0,(Rb+rf)**2-fr**2));fc=[fz,fr];t=[zc+(fz-zc)*Rb/(Rb+rf),fr*Rb/(Rb+rf)];s=[fz,rs]}
+ else{t=[zc-Math.sqrt(Math.max(0,Rb*Rb-rs*rs)),rs];s=t}
+ const poly=[],a1=Math.atan2(t[1],t[0]-zc);for(let j=0;j<=24;j++){const a=a1*j/24;poly.push([zc+Rb*Math.cos(a),Rb*Math.sin(a)])}
+ if(fc){const b0=Math.atan2(t[1]-fc[1],t[0]-fc[0]),b1=-Math.PI/2;for(let j=1;j<=8;j++){const b=b0+(b1-b0)*j/8;poly.push([fc[0]+rf*Math.cos(b),fc[1]+rf*Math.sin(b)])}}
+ poly.push([o.ze,rs]);
+ const dz=t[0]-zc,ang=dz<0?Math.atan2(-dz,t[1])*180/Math.PI:0;
+ return{Rb,rs,rf,zc,t,s,poly,ang}};
+const ballPasses=(o,K,B)=>{const i0=Math.max(0,K.d/2-B.rs-o.u/2);return{i0,nd:Math.max(1,Math.ceil(i0/Math.max(o.ap,0.01)))}};
 const sub=(a,b)=>[a[0]-b[0],a[1]-b[1]],len=v=>Math.hypot(v[0],v[1]),unit=v=>{const l=len(v)||1;return[v[0]/l,v[1]/l]};
 const fmt=v=>(+v).toLocaleString('en-US',{maximumFractionDigits:3});
 const r3=v=>+(+v).toFixed(3);
@@ -307,6 +319,30 @@ function gen(){
    if(ID)a(`G0 Z${f3(K.zf+5)}`);
    const lv=(ID?levelsB(o):levels(o,K)).length;
    I[i]=`${lv} roughing pass${lv==1?'':'es'} + finishing · ${ID?spd(p[0][0],Math.max(o.dh,1)):spd(K.d,p[0][0])}`;
+  }
+  if(o.type==='ball'){
+   const B=ballG(o),{i0,nd}=ballPasses(o,K,B),zs=Math.max(K.zf,o.zt)+1,xs=K.d+2,n1=nb,n2=nb+100;nb+=200;
+   if(!(o.dd>0))W.push(`${i+1}. Ball turning: enter a ball Ø.`);
+   if(o.ds>=o.dd)W.push(`${i+1}. Ball turning: stem Ø must be smaller than the ball Ø.`);
+   if(o.dd>K.d)W.push(`${i+1}. Ball turning: ball Ø${f3(o.dd)} is larger than the stock Ø${f3(K.d)}.`);
+   if(o.ze>=B.s[0]-1e-6)W.push(`${i+1}. Ball turning: stem end Z must lie behind the neck (Z${f3(B.s[0])}).`);
+   if(K.zf>o.zt+1e-6&&!S.ops.slice(0,i).some(q=>q.type==='face'&&q.ze<=o.zt+1e-6))W.push(`${i+1}. Ball turning: face to the ball tip Z${f3(o.zt)} first (the stock face is at Z${f3(K.zf)}).`);
+   if(B.ang>o.bk+1e-6)W.push(`${i+1}. Ball turning: the back of the ball descends at ${B.ang.toFixed(1)}°, the tool reaches only ${fmt(o.bk)}°. Increase the stem Ø or neck radius, or use a round insert.`);
+   css(o.t,o.vc,o.n);
+   a(`G0 X${f3(xs)} Z${f3(zs)}${M8}`);
+   a(`G73 U${f3(i0)} W0. R${nd}`);
+   a(`G73 P${n1} Q${n2} U${f3(o.u)} W${f3(o.w)} F${f3(o.fr)}`);
+   a(`N${n1} G0 X0.`);
+   a(`G1 Z${f3(o.zt)} F${f3(o.ff)}`);
+   a(`G3 X${f3(2*B.t[1])} Z${f3(B.t[0])} R${f3(B.Rb)}`);
+   if(B.rf>0)a(`G2 X${f3(2*B.rs)} Z${f3(B.s[0])} R${f3(B.rf)}`);
+   a(`G1 Z${f3(o.ze)}`);
+   a(`N${n2} G1 X${f3(K.d+1)}`);
+   if(o.tf!==o.t){a('G28 U0.');a('G28 W0.');css(o.tf,o.vf,o.nf)}else a(g97?`G97 S${Math.round(o.nf)}`:`G96 S${Math.round(o.vf)}`);
+   a(`${o.rc?'G42 ':''}G0 X${f3(xs)} Z${f3(zs)}`);
+   a(`G70 P${n1} Q${n2}`);
+   if(o.rc)a(`G40 G0 X${f3(K.d+5)} Z${f3(zs)}`);
+   I[i]=`${nd} roughing pass${nd==1?'':'es'} (G73) + finishing · back of ball ${B.ang.toFixed(1)}° (tool ${fmt(o.bk)}°) · ${spd(K.d,Math.max(o.ds,1))}`;
   }
   if(o.type==='drill'){
    a(tc(o.t));a(`G97 S${Math.round(o.n)} M03`);
@@ -413,6 +449,15 @@ function geo(){
    for(let j=1;j<=t.n;j++){const d=Math.min(k,o.d1*Math.sqrt(j)),r=ri+d;G([o.zs,rs],[o.zs,r]);C([o.zs,r],[o.ze,r]);G([o.ze,r],[o.ze,rs]);G([o.ze,rs],[o.zs,rs])}
    C([o.zs,ro],[o.ze,ro]);
   }
+  if(o.type==='ball'){
+   const B=ballG(o),p=B.poly,l=p[p.length-1],zs=Math.max(K.zf,o.zt)+1,{i0,nd}=ballPasses(o,K,B);
+   cut.push([[o.zt,R+2],...p,[l[0],R+2]]);
+   for(let j=0;j<nd;j++){const off=o.u/2+i0*(nd-1-j)/nd,q=p.map(v=>[v[0]+o.w,v[1]+off]);
+    G([zs,R+1],[zs,q[0][1]]);G([zs,q[0][1]],q[0]);
+    for(let m=1;m<q.length;m++)(Math.min(q[m-1][1],q[m][1])<R?C:G)(q[m-1],q[m]);
+    const e=q[q.length-1];G(e,[e[0],R+1]);G([e[0],R+1],[zs,R+1])}
+   G([zs,R+1],[zs,0]);G([zs,0],p[0]);for(let m=1;m<p.length;m++)C(p[m-1],p[m]);G(l,[l[0],R+1]);
+  }
   if(o.type==='drill'){
    const r=o.dd/2,tip=r*Math.tan(31*Math.PI/180);
    cut.push([[K.zf+1,0],[K.zf+1,r],[o.z+tip,r],[o.z,0]]);
@@ -461,7 +506,7 @@ function simAt(t){const L=sim.segs;let j=0;while(j<L.length-1&&L[j].t0+L[j].d<t)
 /* area a cutting move has cleared, in (z, radius) */
 function remPoly(s,b){const a=s.a,o=s.o,K=S.stock,top=K.d/2+2;
  if(o.type==='face')return[a,b,[K.zf+2,b[1]],[K.zf+2,a[1]]];
- if(o.type==='contour')return[a,b,[b[0],top],[a[0],top]];
+ if(o.type==='contour'||o.type==='ball')return[a,b,[b[0],top],[a[0],top]];
  if(o.type==='bore'){const rh=Math.max(0,o.dh/2);return[a,b,[b[0],rh],[a[0],rh]]}
  if(o.type==='drill'){const r=o.dd/2;return[[a[0],0],[a[0],r],[b[0],r],[b[0],0]]}
  if(o.type==='groove'){const w=o.bw/2,lo=Math.min(a[1],b[1]);return[[a[0]-w,lo],[a[0]+w,lo],[a[0]+w,top],[a[0]-w,top]]}
@@ -686,7 +731,7 @@ document.getElementById('copy').onclick=async e=>{const b=e.target;try{await nav
 const setEl=document.getElementById('set');
 setEl.addEventListener('input',e=>{const el=e.target,[a,b]=el.dataset.g.split('.');
  if(b==='name'||b==='mat')S[a][b]=el.value;else{const v=+el.value;if(el.value===''||!isFinite(v))return;S[a][b]=v}
- if(b==='mat'){const M=MAT[el.value];S.ops.forEach(o=>{if(o.type==='contour'){o.vc=M.vc;o.vf=M.vf}else if(o.type==='bore'){o.vc=Math.round(M.vc*0.8);o.vf=Math.round(M.vf*0.8)}else if(o.type==='face')o.vc=M.vc;else if(o.type==='groove')o.vc=Math.round(M.vc*0.6);else if(o.type==='igroove'||o.type==='fgroove')o.vc=Math.round(M.vc*0.5)});document.getElementById('ops').innerHTML=opsHTML();snap()}
+ if(b==='mat'){const M=MAT[el.value];S.ops.forEach(o=>{if(o.type==='contour'||o.type==='ball'){o.vc=M.vc;o.vf=M.vf}else if(o.type==='bore'){o.vc=Math.round(M.vc*0.8);o.vf=Math.round(M.vf*0.8)}else if(o.type==='face')o.vc=M.vc;else if(o.type==='groove')o.vc=Math.round(M.vc*0.6);else if(o.type==='igroove'||o.type==='fgroove')o.vc=Math.round(M.vc*0.5)});document.getElementById('ops').innerHTML=opsHTML();snap()}
  out()});
 setEl.addEventListener('change',snap);
 
@@ -694,7 +739,7 @@ const opsEl=document.getElementById('ops');
 opsEl.addEventListener('input',e=>{const el=e.target,o=S.ops[+el.dataset.i];if(!o)return;
  if(el.type==='checkbox'){o[el.dataset.k]=el.checked?1:0;snap();out();return}
  if(el.tagName==='SELECT'){o.sm=el.value;
-  if(o.sm==='G97'){const d=o.type==='fgroove'?o.xo:o.type==='groove'||o.type==='igroove'?o.xs:o.type==='bore'?o.pts[0][0]:S.stock.d,n=v=>Math.min(S.prog.smax,Math.round(rpm(v,d)/10)*10);if(!(o.n>0))o.n=n(o.vc);if(o.pts&&!(o.nf>0))o.nf=n(o.vf)}
+  if(o.sm==='G97'){const d=o.type==='fgroove'?o.xo:o.type==='groove'||o.type==='igroove'?o.xs:o.type==='bore'?o.pts[0][0]:S.stock.d,n=v=>Math.min(S.prog.smax,Math.round(rpm(v,d)/10)*10);if(!(o.n>0))o.n=n(o.vc);if((o.pts||o.type==='ball')&&!(o.nf>0))o.nf=n(o.vf)}
   snap();document.getElementById('ops').innerHTML=opsHTML();out();return}
  const v=+el.value;if(el.value===''||!isFinite(v))return;
  if(el.dataset.pt!=null){const j=+el.dataset.pt,p=o.pts;
