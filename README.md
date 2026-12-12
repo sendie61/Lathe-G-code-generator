@@ -10,7 +10,7 @@ Everything is one self-contained file: `index.html`. Open it in a browser, no bu
 - Facing (G94)
 - Profile turning (G71 / G70), with chamfers and radii, points draggable in the drawing
 - Ball turning on a stem (G73 / G70), with neck radius and a tool reach check
-- Drilling (G74), optional mouth chamfer with a separate chamfer tool
+- Drilling (G74), optional mouth chamfer with a separate chamfer tool, cut in several 45° passes
 - Boring (G71 / G70 ID)
 - O.D. grooving (G75), I.D. grooving (G75 ID), face grooving (G74), each with optional 45° edge chamfers cut by the grooving insert
 - O.D. and I.D. threading (G76)
