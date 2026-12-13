@@ -24,3 +24,7 @@ Everything is one self-contained file: `index.html`. Open it in a browser, no bu
 Jobs can be saved and opened as `.json` files, and the G-code can be copied, downloaded, or opened in an online simulator.
 
 Cutting data are starting values for carbide tools. Always check generated code in a simulation or with a dry run, and match the zero point, tool positions and G28 use to your own machine.
+
+## Use it
+
+A link to [Lathe G-code generator](https://sendie61.github.io/Lathe-G-code-generator/)
