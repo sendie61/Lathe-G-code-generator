@@ -262,6 +262,10 @@ function gen(){
  add(`(${clean(MAT[P.mat]?.l)} - STOCK D${f3(K.d).replace(/\.$/,'')} X ${f3(K.l).replace(/\.$/,'')})`);
  add('G21 G40 G99 G18');add('G28 U0.');add('G28 W0.');
  let nb=100;
+ /* before every tool change: Z in front of the work first (internal tools leave the bore), then X outside the stock, then spindle stop */
+ const zR=Math.max(K.zf,...S.ops.filter(q=>q.type==='barfeed').map(q=>+q.zp+(+q.zc||0)))+5;
+ const xR=Math.max(K.d,...S.ops.filter(q=>q.pts).flatMap(q=>q.pts.map(p=>+p[0])),...S.ops.filter(q=>q.type==='ball').map(q=>+q.dd))+5;
+ const retr=a=>{a(`G0 Z${f3(zR)}`);a(`G0 X${f3(xR)}`);a('M05');a('G28 U0.');a('G28 W0.')};
  S.ops.forEach((o,i)=>{
   const a=t=>add(t,i),ty=T[o.type],g97=o.sm==='G97',M8=o.cool!==0?' M08':'';
   const css=(t,vc,n)=>{a(tc(t));if(g97){a(`G97 S${Math.round(n)} M03`);if(n>P.smax)W.push(`${i+1}. ${ty.n}: spindle speed ${nf(n)} is above the maximum of ${nf(P.smax)} rpm.`)}else{a(`G50 S${Math.round(P.smax)}`);a(`G96 S${Math.round(vc)} M03`)}};
@@ -313,7 +317,7 @@ function gen(){
     else{let s='G1';if(Math.abs(x-px)>5e-4)s+=` X${f3(x)}`;if(Math.abs(m.z-pz)>5e-4)s+=` Z${f3(m.z)}`;if(s!=='G1')body.push(s)}
     px=x;pz=m.z});
    body.forEach((s,j)=>a(j===body.length-1?`N${n2} ${s}`:s));
-   if(o.tf!==o.t){a('G28 U0.');a('G28 W0.');css(o.tf,o.vf,o.nf)}else a(g97?`G97 S${Math.round(o.nf)}`:`G96 S${Math.round(o.vf)}`);
+   if(o.tf!==o.t){retr(a);css(o.tf,o.vf,o.nf)}else a(g97?`G97 S${Math.round(o.nf)}`:`G96 S${Math.round(o.vf)}`);
    a(`${o.rc?(ID?'G41 ':'G42 '):''}G0 X${f3(xs)} Z${f3(zs)}`);
    a(`G70 P${n1} Q${n2}`);
    if(o.rc)a(`G40 G0 X${f3(ID?Math.max(0,o.dh-2):K.d+5)} Z${f3(zs)}`);
@@ -339,7 +343,7 @@ function gen(){
    if(B.rf>0)a(`G2 X${f3(2*B.rs)} Z${f3(B.s[0])} R${f3(B.rf)}`);
    a(`G1 Z${f3(o.ze)}`);
    a(`N${n2} G1 X${f3(K.d+1)}`);
-   if(o.tf!==o.t){a('G28 U0.');a('G28 W0.');css(o.tf,o.vf,o.nf)}else a(g97?`G97 S${Math.round(o.nf)}`:`G96 S${Math.round(o.vf)}`);
+   if(o.tf!==o.t){retr(a);css(o.tf,o.vf,o.nf)}else a(g97?`G97 S${Math.round(o.nf)}`:`G96 S${Math.round(o.vf)}`);
    a(`${o.rc?'G42 ':''}G0 X${f3(xs)} Z${f3(zs)}`);
    a(`G70 P${n1} Q${n2}`);
    if(o.rc)a(`G40 G0 X${f3(K.d+5)} Z${f3(zs)}`);
@@ -351,7 +355,7 @@ function gen(){
    a(`G74 Z${f3(o.z)} Q${um(o.q)} F${f3(o.f)}`);a(`G0 Z${f3(K.zf+5)}`);
    if(o.z>=K.zf)W.push(`${i+1}. Drilling: depth Z${f3(o.z)} is in front of the workpiece.`);
    if(o.ch>0){const c=o.ch,e=0.5;
-    a('(MOUTH CHAMFER)');a('G28 U0.');a('G28 W0.');a(tc(o.tc));a(`G97 S${Math.round(o.nc)} M03`);
+    a('(MOUTH CHAMFER)');retr(a);a(tc(o.tc));a(`G97 S${Math.round(o.nc)} M03`);
     const cs=chSteps(o);a(`G0 X${f3(o.dd+2*c+2*e)} Z${f3(o.zp+2)}`);
     cs.forEach((ck,j)=>{a(`G0 X${f3(o.dd+2*ck+2*e)}`);a(`G0 Z${f3(o.zp+e)}`);a(`G1 X${f3(o.dd)} Z${f3(o.zp-ck)}${j?'':` F${f3(o.fc)}`}`);a(`G0 X${f3(Math.max(0,o.dd-1))}`);a(`G0 Z${f3(o.zp+2)}`)});
     a(`G0 Z${f3(o.zp+5)}`);
@@ -442,7 +446,7 @@ function gen(){
    if(o.n*o.p>6000)W.push(`${i+1}. I.D. threading: ${nf(o.n*o.p)} mm/min is very fast, lower the spindle speed.`);
    I[i]=`Core hole Ø ${f3(t.minor)} · thread depth ${f3(t.h)} · about ${t.n} pass${t.n==1?'':'es'} + ${o.m} spring pass${o.m==1?'':'es'}`;
   }
-  if(M8)a('M09');a('G28 U0.');a('G28 W0.');a('M01');
+  if(M8)a('M09');retr(a);a('M01');
  });
  add('');add('M30');add('%');
  return{L,W,I};
