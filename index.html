@@ -121,6 +121,7 @@ pre .g{color:#7fb2ff}pre .m{color:#ffb380}pre .c{color:#7d8a80;font-style:italic
     <label>Name<input id="g-name" data-g="prog.name" type="text" maxlength="24"></label>
     <label>Material<select id="g-mat" data-g="prog.mat"></select></label>
     <label>Max. spindle speed G50<input id="g-smax" data-g="prog.smax" type="number" step="100"></label>
+    <label>Tool change Z<input id="g-tz" data-g="prog.tz" type="number" step="any" title="Z position (work coordinates) the turret moves to before every tool change. X goes home with G28 U0."></label>
     <label>Stock Ø<input id="g-d" data-g="stock.d" type="number" step="any"></label>
     <label>Stick-out length<input id="g-l" data-g="stock.l" type="number" step="any"></label>
     <label>Stock face at Z<input id="g-zf" data-g="stock.zf" type="number" step="any"></label>
@@ -165,7 +166,7 @@ pre .g{color:#7fb2ff}pre .m{color:#ffb380}pre .c{color:#7d8a80;font-style:italic
     <p id="smsg" class="fmsg" role="status"></p>
     <pre id="code" tabindex="0"></pre>
   </section>
-  <p class="foot">Cutting data are starting values for carbide tools. The example (Ø50 shaft with M20×1.5) is sample content. Always check generated code in a simulation or with a dry run, and match the zero point, tool positions and G28 use to your own machine.</p>
+  <p class="foot">Cutting data are starting values for carbide tools. The example (Ø50 shaft with M20×1.5) is sample content. Always check generated code in a simulation or with a dry run, and match the zero point, tool positions and the tool change position to your own machine.</p>
   </div>
 </main>
 
@@ -201,9 +202,10 @@ const def=(type,mat)=>{const M=MAT[mat]||MAT.staal;return Object.assign({type,sm
  bore:{type,t:6,vc:Math.round(M.vc*0.8),fr:0.15,dh:18,ap:1,e:0.3,u:0.3,w:0.05,tf:6,vf:Math.round(M.vf*0.8),ff:0.08,rc:1,pts:[[30,0],[28,-1],[28,-12,'R',0.8],[22,-12],[22,-25],[16,-25]]},
  ithread:{type,t:7,n:600,d:24,p:1.5,zs:4.5,ze:-14,d1:0.2,q:0.05,r:0.05,m:1}
 }[type])};
-const example=()=>({prog:{num:1001,name:'SHAFT D50 M20',mat:'staal',smax:3000},stock:{d:50,l:80,zf:1},sel:2,ops:['face','drill','contour','groove','thread'].map(t=>def(t,'staal'))});
+const example=()=>({prog:{num:1001,name:'SHAFT D50 M20',mat:'staal',smax:3000,tz:100},stock:{d:50,l:80,zf:1},sel:2,ops:['face','drill','contour','groove','thread'].map(t=>def(t,'staal'))});
 let S;try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(!S||!S.ops)S=example();
+if(!(isFinite(S.prog.tz)&&S.prog.tz!==''))S.prog.tz=100;
 let hist=[],last=JSON.stringify(S),showAll=false;
 
 const pad=(n,w)=>String(Math.max(0,Math.round(+n||0))).padStart(w,'0');
@@ -266,12 +268,14 @@ function gen(){
  const add=(t,op=-1)=>L.push({t,op});
  add('%');add(`O${pad(P.num,4)} (${clean(P.name)})`);
  add(`(${clean(MAT[P.mat]?.l)} - STOCK D${f3(K.d).replace(/\.$/,'')} X ${f3(K.l).replace(/\.$/,'')})`);
- add('G21 G40 G99 G18');add('G28 U0.');add('G28 W0.');
+ add('G21 G40 G99 G18');add('G28 U0.');
  let nb=100;
  /* before every tool change: Z in front of the work first (internal tools leave the bore), then X outside the stock, then spindle stop */
  const zR=Math.max(K.zf,...S.ops.filter(q=>q.type==='barfeed').map(q=>+q.zp+(+q.zc||0)))+5;
  const xR=Math.max(K.d,...S.ops.filter(q=>q.pts).flatMap(q=>q.pts.map(p=>+p[0])),...S.ops.filter(q=>q.type==='ball').map(q=>+q.dd))+5;
- const retr=a=>{a(`G0 Z${f3(zR)}`);a(`G0 X${f3(xR)}`);a('M05');a('G28 U0.');a('G28 W0.')};
+ const tz=+P.tz;
+ const retr=a=>{a(`G0 Z${f3(zR)}`);a(`G0 X${f3(xR)}`);a('M05');a('G28 U0.');a(`G0 Z${f3(tz)}`)};
+ if(!isFinite(tz)||tz<zR-1e-6)W.push(`Tool change Z${fmt(tz)} lies closer to the work than the retract point Z${fmt(zR)}. Choose a larger tool change Z.`);
  S.ops.forEach((o,i)=>{
   const a=t=>add(t,i),ty=T[o.type],g97=o.sm==='G97',M8=o.cool!==0?' M08':'';
   const css=(t,vc,n)=>{a(tc(t));if(g97){a(`G97 S${Math.round(n)} M03`);if(n>P.smax)W.push(`${i+1}. ${ty.n}: spindle speed ${nf(n)} is above the maximum of ${nf(P.smax)} rpm.`)}else{a(`G50 S${Math.round(P.smax)}`);a(`G96 S${Math.round(vc)} M03`)}};
