@@ -41,8 +41,12 @@ a.btn:hover{filter:brightness(1.08)}a.btn:focus-visible{outline:3px solid var(--
 #sTxt{flex-basis:100%;margin:0;font:600 14px/1.4 "JetBrains Mono",Consolas,monospace;color:var(--ink);min-height:1.4em}
 button.hot{background:var(--cut);color:#14181c;border-color:var(--cut)}
 button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-.main{max-width:1400px;margin:0 auto;display:grid;grid-template-columns:minmax(0,420px) minmax(0,1fr);grid-template-areas:"ops fig" "ops code";gap:20px 32px;align-items:start}
-.ops{grid-area:ops}.figw{grid-area:fig}.codew{grid-area:code}
+.main{max-width:1400px;margin:0 auto;display:grid;grid-template-columns:minmax(0,420px) minmax(0,1fr);grid-template-areas:"ops right";gap:20px 32px}
+.ops{grid-area:ops}.figw{grid-area:fig}.codew{grid-area:code}.foot{grid-area:foot}
+.rcol{grid-area:right;display:flex;flex-direction:column;gap:20px}
+/* wide screens: the main area fills the window, left and right column each scroll on their own, so the drawing stays in view while editing */
+@media(min-width:901px){.main{height:100vh;height:100dvh;padding-block:16px;grid-template-rows:minmax(0,1fr)}
+ .ops,.rcol{overflow-y:auto;min-height:0;scrollbar-gutter:stable;padding-inline-end:6px}}
 h2{font-size:22px;margin:0 0 10px;line-height:1.1}
 .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
 .bar select{width:auto;flex:1}
@@ -103,8 +107,8 @@ pre div{padding:0 16px;white-space:pre}
 pre div.on{background:#1d2a3a}
 pre .n{color:#6b7782;display:inline-block;width:3.2em;user-select:none}
 pre .g{color:#7fb2ff}pre .m{color:#ffb380}pre .c{color:#7d8a80;font-style:italic}pre .t{color:#ffd36b}
-.foot{font-size:14px;color:var(--mut);max-width:1400px;margin:0 auto;padding-top:0}
-@media(max-width:900px){.main{grid-template-columns:minmax(0,1fr);grid-template-areas:"fig" "ops" "code"}}
+.foot{font-size:14px;color:var(--mut);margin:0}
+@media(max-width:900px){.main{grid-template-columns:minmax(0,1fr);grid-template-areas:"fig" "ops" "code" "foot"}.rcol{display:contents}}
 @media(max-width:420px){.fl{grid-template-columns:minmax(0,1fr)}}
 @media(prefers-reduced-motion:no-preference){.cutp{stroke-dasharray:6 0;transition:opacity .2s}}
 </style>
@@ -124,6 +128,19 @@ pre .g{color:#7fb2ff}pre .m{color:#ffb380}pre .c{color:#7d8a80;font-style:italic
 </div></header>
 
 <main class="band main">
+  <section class="ops">
+    <h2>Operations</h2>
+    <div class="bar">
+      <select id="addType" aria-label="Operation type"></select>
+      <button class="pri" id="add">Add</button>
+    </div>
+    <div id="ops"></div>
+    <div class="bar"><button id="undo">Undo</button><button id="ex" title="Delete every operation (Undo brings them back)">Remove all operations</button></div>
+    <div class="bar"><button id="fsave" title="Save the workpiece and all operations as a .json file">Save to file</button><button id="fopen" title="Load a previously saved .json file">Open file</button><input type="file" id="fi" accept=".json,application/json" hidden></div>
+    <p id="fmsg" class="fmsg" role="status"></p>
+  </section>
+
+  <div class="rcol">
   <section class="figw" aria-label="Preview">
     <div class="fig" id="fig"><svg id="sv" tabindex="0" role="img" aria-label="Section of the workpiece with toolpaths. In profile turning you can drag the points."></svg><div class="xy" id="xy" aria-live="off"></div></div>
     <div class="simbar">
@@ -143,25 +160,14 @@ pre .g{color:#7fb2ff}pre .m{color:#ffb380}pre .c{color:#7d8a80;font-style:italic
     <ul id="warn"></ul>
   </section>
 
-  <section class="ops">
-    <h2>Operations</h2>
-    <div class="bar">
-      <select id="addType" aria-label="Operation type"></select>
-      <button class="pri" id="add">Add</button>
-    </div>
-    <div id="ops"></div>
-    <div class="bar"><button id="undo">Undo</button><button id="ex" title="Delete every operation (Undo brings them back)">Remove all operations</button></div>
-    <div class="bar"><button id="fsave" title="Save the workpiece and all operations as a .json file">Save to file</button><button id="fopen" title="Load a previously saved .json file">Open file</button><input type="file" id="fi" accept=".json,application/json" hidden></div>
-    <p id="fmsg" class="fmsg" role="status"></p>
-  </section>
-
   <section class="codew">
     <div class="ch"><h2>G-code</h2><span><span id="cnt" style="color:var(--mut);margin-right:10px"></span><button class="hot" id="sim" title="Copy this G-code, then open the online simulator at getgcode.com">Online simulator</button> <button id="dl" title="Save the G-code as a text file">Download</button> <button id="copy">Copy</button></span></div>
     <p id="smsg" class="fmsg" role="status"></p>
     <pre id="code" tabindex="0"></pre>
   </section>
+  <p class="foot">Cutting data are starting values for carbide tools. The example (Ø50 shaft with M20×1.5) is sample content. Always check generated code in a simulation or with a dry run, and match the zero point, tool positions and G28 use to your own machine.</p>
+  </div>
 </main>
-<p class="band foot">Cutting data are starting values for carbide tools. The example (Ø50 shaft with M20×1.5) is sample content. Always check generated code in a simulation or with a dry run, and match the zero point, tool positions and G28 use to your own machine.</p>
 
 <script>
 {
