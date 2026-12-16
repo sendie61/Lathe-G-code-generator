@@ -18,6 +18,7 @@ Everything is one self-contained file: `index.html`. Open it in a browser, no bu
 ## Conventions
 
 - Dimensions in mm, X as diameter, feed per revolution (G99)
+- Tool post setting: rear (Fanuc standard) or operator side for a control that mirrors the nose radius compensation (swaps G41/G42); a separate setting swaps G2/G3 if the control also mirrors arcs
 - G96 constant surface speed with a G50 limit, or G97 constant spindle speed per operation
 - Before every tool change the tool retracts in Z in front of the work, then in X outside the largest diameter; the spindle stops (M05), X goes home (G28 U0.) and Z moves to the tool change position (setting, default Z100, because G28 W0. would go towards the chuck); each operation ends with M01
 
