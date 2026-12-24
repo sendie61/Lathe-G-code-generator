@@ -157,6 +157,7 @@ pre .g{color:#7fb2ff}pre .m{color:#ffb380}pre .c{color:#7d8a80;font-style:italic
       <span><b style="background:var(--cut);height:3px"></b>cutting move</span>
       <span><b style="border-top:2px dashed var(--mut);height:0"></b>rapid</span>
       <label><input type="checkbox" id="all"> show all paths</label>
+      <label title="Draw the tool on the operator side, below the centre line, as on a front tool post lathe"><input type="checkbox" id="front"> tool at front</label>
     </div>
     <p id="info"></p>
     <ul id="warn"></ul>
@@ -206,6 +207,8 @@ const example=()=>({prog:{num:1001,name:'SHAFT D50 M20',mat:'staal',smax:3000},s
 let S;try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(!S||!S.ops)S=example();
 let hist=[],last=JSON.stringify(S),showAll=false;
+/* drawing seen from the operator: tool below the centre line (front tool post); stored per browser, on by default */
+let front=true;try{front=localStorage.getItem('draaiprogramma-front')!=='0'}catch(e){}
 
 const pad=(n,w)=>String(Math.max(0,Math.round(+n||0))).padStart(w,'0');
 const f3=v=>{let s=(Math.round((+v||0)*1000)/1000).toFixed(3).replace(/0+$/,'');return s==='-0.'?'0.':s};
@@ -618,6 +621,7 @@ function draw(){
   if(q){const x=Math.min(W-70,Math.max(70,X(q[1]))),y=Math.max(18,Y(q[0]/2)-16);
    h+=`<text x="${x}" y="${y}" text-anchor="middle" font-size="14" font-weight="600" fill="var(--ink)" class="lb">P${selPt+1} · Ø${esc(fmt(q[0]))} · Z${esc(fmt(q[1]))}</text>`}
  }
+ if(front)h=`<g transform="matrix(1 0 0 -1 0 ${2*cy})">${h.replace(/<text x="([^"]*)" y="([^"]*)"/g,(m,x,y)=>`${m} transform="matrix(1 0 0 -1 0 ${2*parseFloat(y)})"`)}</g>`;
  sv.innerHTML=h;
  M={k,cx,cy,zm};
 }
@@ -646,7 +650,7 @@ sv.addEventListener('dblclick',e=>{const o=edOp();if(!o||!M||e.target.closest('[
  o.pts.splice(best,0,[Math.max(0,sn(a[0]+bt*(c[0]-a[0]),s)),sn(a[1]+bt*(c[1]-a[1]),s)]);selPt=best;snap();afterPt()});
 sv.addEventListener('keydown',e=>{const o=edOp();if(!o||!o.pts[selPt])return;const q=o.pts[selPt],s=e.shiftKey?0.1:0.5;
  if(e.key==='ArrowLeft')q[1]=r3(q[1]-s);else if(e.key==='ArrowRight')q[1]=r3(q[1]+s);
- else if(e.key==='ArrowUp')q[0]=r3(q[0]+s);else if(e.key==='ArrowDown')q[0]=Math.max(0,r3(q[0]-s));
+ else if(e.key===(front?'ArrowDown':'ArrowUp'))q[0]=r3(q[0]+s);else if(e.key===(front?'ArrowUp':'ArrowDown'))q[0]=Math.max(0,r3(q[0]-s));
  else if((e.key==='Delete'||e.key==='Backspace')&&o.pts.length>2){o.pts.splice(selPt,1);selPt=Math.min(selPt,o.pts.length-1)}
  else if(e.key==='Tab'||e.key==='Escape')return;
  else return;
@@ -697,7 +701,7 @@ function opsHTML(){
     :`<label>${l}<span class="u"><input type="number" step="any" id="o${i}-${k}" data-i="${i}" data-k="${k}" value="${esc(o[k])}"><i>${u}</i></span></label>`).join('');
    if(o.pts){
     const inp=(j,c,v,l)=>`<input type="number" step="0.5" id="o${i}-p${j}${c==='L'?'l':c?'z':'x'}" aria-label="${l} point ${j+1}" data-i="${i}" data-pt="${j}" data-c="${c}" value="${esc(r3(v))}">`;
-    f+=`<div class="ptw"><p class="hint">Drag the points in the drawing (0.5 mm grid, 0.1 mm with Shift). Double-click the line for a new point. Arrow keys move the selected point, Delete removes it.</p>
+    f+=`<div class="ptw"><p class="hint">Drag the points in the drawing (0.5 mm grid, 0.1 mm with Shift). Double-click the line for a new point. Arrow keys move the selected point (towards or away from the centre line as drawn), Delete removes it.</p>
     <table class="pts"><colgroup><col style="width:2em"><col><col><col><col style="width:3em"><col style="width:40px"></colgroup><thead><tr><th></th><th>Ø (X)</th><th>Z</th><th>Length</th><th>Corner</th><th></th></tr></thead><tbody>${o.pts.map((p,j)=>`<tr data-j="${j}"${j===selPt?' class="sel"':''}><td>${j+1}</td><td>${inp(j,0,p[0],'Diameter')}</td><td>${inp(j,1,p[1],'Z')}</td><td>${j?inp(j,'L',o.pts[j-1][1]-p[1],'Length'):''}</td><td class="tag">${p[2]&&p[3]?esc(p[2]+fmt(p[3])):''}</td><td><button class="sm" data-act="pdel" data-i="${i}" data-j="${j}" aria-label="Delete point ${j+1}">×</button></td></tr>`).join('')}</tbody></table>
     <div class="qa"><span id="qal">${qaLabel()}</span><button data-act="qa" data-v="cil" data-i="${i}">Cylinder</button><button data-act="qa" data-v="sch" data-i="${i}">Shoulder</button><button data-act="qa" data-v="kgl" data-i="${i}" title="Sloped section with its own length, such as a cone">Taper</button></div>
     <div class="cp" id="cp">${cornerHTML(i)}</div></div>`;
@@ -822,6 +826,8 @@ function loadText(name,text){
  catch(x){fmsg(typeof x==='string'?x:`${name} is not a valid program file.`,1)}}
 document.getElementById('fi').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;loadText(f.name,await f.text())};
 document.getElementById('all').onchange=e=>{showAll=e.target.checked;draw()};
+const frontEl=document.getElementById('front');frontEl.checked=front;
+frontEl.onchange=e=>{front=e.target.checked;try{localStorage.setItem('draaiprogramma-front',front?'1':'0')}catch(x){}draw()};
 document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key==='z'&&!/INPUT|SELECT/.test(document.activeElement.tagName)){e.preventDefault();document.getElementById('undo').click()}});
 document.getElementById('copy').onclick=async e=>{const b=e.target;try{await navigator.clipboard.writeText(code);b.textContent='Copied'}catch(x){const r=document.createRange();r.selectNodeContents(document.getElementById('code'));const s=getSelection();s.removeAllRanges();s.addRange(r);b.textContent='Selected, press Ctrl+C'}setTimeout(()=>b.textContent='Copy',1800)};
 
