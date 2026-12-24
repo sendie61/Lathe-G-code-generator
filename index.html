@@ -272,7 +272,7 @@ function gen(){
  /* before every tool change: Z in front of the work first (internal tools leave the bore), then X outside the stock, then spindle stop */
  const zR=Math.max(K.zf,...S.ops.filter(q=>q.type==='barfeed').map(q=>+q.zp+(+q.zc||0)))+5;
  const xR=Math.max(K.d,...S.ops.filter(q=>q.pts).flatMap(q=>q.pts.map(p=>+p[0])),...S.ops.filter(q=>q.type==='ball').map(q=>+q.dd))+5;
- const tz=100; /* fixed tool change position, work coordinates: G28 W0. would go towards the chuck */
+ const tz=20; /* fixed tool change position, work coordinates: G28 W0. would go towards the chuck */
  const retr=a=>{a(`G0 Z${f3(zR)}`);a(`G0 X${f3(xR)}`);a('M05');a('G28 U0.');a(`G0 Z${f3(tz)}`)};
  if(tz<zR-1e-6)W.push(`The retract point Z${fmt(zR)} lies beyond the tool change position Z${fmt(tz)}: check the bar feed stop position.`);
  S.ops.forEach((o,i)=>{
