@@ -22,7 +22,7 @@ Everything is one self-contained file: `index.html`. Open it in a browser, no bu
 - G96 constant surface speed with a G50 limit, or G97 constant spindle speed per operation
 - Before every tool change the tool retracts in Z in front of the work, then in X outside the largest diameter; the spindle stops (M05), X goes home (G28 U0.) and Z moves to the tool change position (setting, default Z100, because G28 W0. would go towards the chuck); each operation ends with M01
 
-Jobs can be saved and opened as `.json` files, and the G-code can be copied, downloaded, or opened in an online simulator.
+Jobs can be saved and opened as `.json` files, and the G-code can be copied or downloaded (straight into a chosen folder in Chrome or Edge).
 
 Cutting data are starting values for carbide tools. Always check generated code in a simulation or with a dry run, and match the zero point, tool positions and G28 use to your own machine.
 

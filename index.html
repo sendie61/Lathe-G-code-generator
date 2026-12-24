@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Conversational lathe programmer</title>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions":["full-access"]}</script>
-<meta name="claude:search" content="Conversational CNC programming tool for a lathe with a Fanuc control. You pick operations such as bar feed to a tool used as a bar stop (M00), facing, profile turning (G71/G70), ball turning on a stem (G73/G70), drilling (G74) with optional mouth chamfer, boring, O.D. grooving (G75), I.D. grooving (G75 ID), face grooving (G74), each with optional 45° edge chamfers, O.D. and I.D. threading (G76), enter dimensions and get G-code at once, plus a 2D preview of the workpiece and toolpaths with a built-in playback simulation that removes material move by move. The profile is drawn by dragging points, with chamfers and radii as corner options. Jobs can be saved and opened as files, and a Simulator button copies the code and opens an online G-code simulator. Similar to a conversational lathe programmer or G-code generator.">
+<meta name="claude:search" content="Conversational CNC programming tool for a lathe with a Fanuc control. You pick operations such as bar feed to a tool used as a bar stop (M00), facing, profile turning (G71/G70), ball turning on a stem (G73/G70), drilling (G74) with optional mouth chamfer, boring, O.D. grooving (G75), I.D. grooving (G75 ID), face grooving (G74), each with optional 45° edge chamfers, O.D. and I.D. threading (G76), enter dimensions and get G-code at once, plus a 2D preview of the workpiece and toolpaths with a built-in playback simulation that removes material move by move. The profile is drawn by dragging points, with chamfers and radii as corner options. Jobs can be saved and opened as files, and the G-code can be copied or saved. Similar to a conversational lathe programmer or G-code generator.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <style>
@@ -33,9 +33,6 @@ input,select{font:16px Barlow,sans-serif;padding:8px 10px;border:1px solid var(-
 input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid var(--cut);outline-offset:1px}
 button{font:600 15px Barlow,sans-serif;min-height:40px;padding:6px 14px;border-radius:6px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
 button:hover{border-color:var(--mut)}
-a.btn{display:inline-flex;align-items:center;font:600 15px Barlow,sans-serif;min-height:40px;padding:6px 14px;border-radius:6px;border:1px solid var(--cut);background:var(--cut);color:#14181c;text-decoration:none}
-a.btn:hover{filter:brightness(1.08)}a.btn:focus-visible{outline:3px solid var(--ink);outline-offset:1px}
-#smsg{margin:8px 0 0;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}#smsg:empty{display:none}
 .simbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
 .simbar label{display:flex;gap:6px;align-items:center;font-size:14px;color:var(--mut)}.simbar select{width:auto;min-height:40px}
 .simbar input[type=range]{flex:1 1 160px;min-height:0;padding:0;border:0;accent-color:var(--cut)}
@@ -169,8 +166,7 @@ pre .g{color:#7fb2ff}pre .m{color:#ffb380}pre .c{color:#7d8a80;font-style:italic
   </section>
 
   <section class="codew">
-    <div class="ch"><h2>G-code</h2><span><span id="cnt" style="color:var(--mut);margin-right:10px"></span><button class="hot" id="sim" title="Copy this G-code, then open the online simulator at getgcode.com">Online simulator</button> <button id="dl" title="Save the G-code as a text file">Download</button> <button id="copy">Copy</button></span></div>
-    <p id="smsg" class="fmsg" role="status"></p>
+    <div class="ch"><h2>G-code</h2><span><span id="cnt" style="color:var(--mut);margin-right:10px"></span><button id="dl" title="Save the G-code as a text file">Download</button> <button id="copy">Copy</button></span></div>
     <pre id="code" tabindex="0"></pre>
   </section>
   <p class="foot">Cutting data are starting values for carbide tools. The example (Ø50 shaft with M20×1.5) is sample content. Always check generated code in a simulation or with a dry run, and match the zero point, tool positions and the tool change position to your own machine.</p>
@@ -673,7 +669,7 @@ function hl(t){
 let code='';
 function out(){
  if(sim.on)simOff(true);
- const r=gen(),nc=r.L.map(l=>l.t).join('\n');if(nc!==code){code=nc;const sm=document.getElementById('smsg');if(sm)sm.innerHTML=''}
+ const r=gen(),nc=r.L.map(l=>l.t).join('\n');if(nc!==code)code=nc;
  document.getElementById('code').innerHTML=r.L.map((l,j)=>`<div data-op="${l.op}"${l.op===S.sel&&l.op>=0?' class="on"':''}><span class="n">${j+1}</span>${hl(l.t)}</div>`).join('');
  document.getElementById('cnt').textContent=`${r.L.length} lines`;
  const w=document.getElementById('warn');w.innerHTML=r.W.map(x=>`<li>${esc(x)}</li>`).join('');
@@ -807,13 +803,6 @@ document.getElementById('sStep').onclick=()=>{simStart();pause();const a=simAt(s
 document.getElementById('sReset').onclick=()=>simOff();
 document.getElementById('sSpd').onchange=e=>{sim.speed=+e.target.value};
 sPos.addEventListener('input',()=>{const v=+sPos.value;simStart();pause();sim.t=sim.total*v/1000;simFrame()});
-const SIM='https://getgcode.com/en/tools/gcode-simulator';
-document.getElementById('sim').addEventListener('click',async()=>{const m=document.getElementById('smsg'),txt=code+'\n',n=code.split('\n').length;
- const link=`<a class="btn" href="${SIM}" target="_blank" rel="noopener">Open simulator ↗</a>`;
- let ok=false;try{await navigator.clipboard.writeText(txt);ok=true}catch(x){}
- if(ok){m.className='fmsg';m.innerHTML=`<span>Step 1 done: ${n} lines of G-code copied.</span>${link}<span>Step 2: in the simulator, click in the program editor, select all (Ctrl+A) and paste (Ctrl+V).</span>`;return}
- m.className='fmsg err';m.innerHTML=`<span>Automatic copy was refused by the browser. Use Download, then Import file in the simulator.</span>${link}`});
-const flist=document.getElementById('flist');
 document.getElementById('fopen').onclick=async()=>{
  if(ST.desk){const dir=deskDir();if(flist.childElementCount){flist.innerHTML='';return}
   try{const es=(await ST.desk.fs.readdir(dir)).filter(x=>x.isFile&&/\.json$/i.test(x.name));
