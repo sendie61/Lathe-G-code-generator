@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Conversational lathe programmer</title>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions":["full-access"]}</script>
-<meta name="claude:search" content="Conversational CNC programming tool for a lathe with a Fanuc control. You pick operations such as bar feed to a tool used as a bar stop (M00), facing, profile turning (G71/G70), ball turning on a stem (G73/G70), drilling (G74) with optional mouth chamfer, boring, O.D. grooving (G75), I.D. grooving (G75 ID), face grooving (G74), each with optional 45° edge chamfers, O.D. and I.D. threading (G76), enter dimensions and get G-code at once, plus a 2D preview of the workpiece and toolpaths with a built-in playback simulation that removes material move by move. The profile is drawn by dragging points, with chamfers and radii as corner options. Jobs can be saved and opened as files, and the G-code can be copied or saved. Similar to a conversational lathe programmer or G-code generator.">
+<meta name="claude:search" content="Conversational CNC programming tool for a lathe with an SZGH CNC990TDb control (front tool post). You pick operations such as bar feed to a tool used as a bar stop (M00), facing, profile turning (G71/G70), ball turning on a stem (G73/G70), drilling (G74) with optional mouth chamfer, boring, O.D. grooving (G75), I.D. grooving (G75 ID), face grooving (G74), each with optional 45° edge chamfers, O.D. and I.D. threading (G76), enter dimensions and get G-code at once, plus a 2D preview of the workpiece and toolpaths with a built-in playback simulation that removes material move by move. The profile is drawn by dragging points, with chamfers and radii as corner options. Jobs can be saved and opened as files, and the G-code can be copied or saved. Similar to a conversational lathe programmer or G-code generator.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <style>
@@ -115,14 +115,12 @@ pre .g{color:#7fb2ff}pre .m{color:#ffb380}pre .c{color:#7d8a80;font-style:italic
 </head>
 <body>
 <header class="band top"><div class="in">
-  <div><h1>Lathe program</h1><p class="sub">Enter operations, get Fanuc G-code for the lathe. Dimensions in mm, X as diameter.</p></div>
+  <div><h1>Lathe program</h1><p class="sub">Enter operations, get G-code for the SZGH CNC990TDb lathe control. Dimensions in mm, X as diameter.</p></div>
   <div class="set" id="set">
     <label>Program number<input id="g-num" data-g="prog.num" type="number" step="1"></label>
     <label>Name<input id="g-name" data-g="prog.name" type="text" maxlength="24"></label>
     <label>Material<select id="g-mat" data-g="prog.mat"></select></label>
     <label>Max. spindle speed G50<input id="g-smax" data-g="prog.smax" type="number" step="100"></label>
-    <label>Tool post<select id="g-side" data-g="prog.side" title="Operator side: for a control that mirrors the nose radius compensation with a front tool post. G41 and G42 are swapped in the output."><option value="rear">Rear (Fanuc standard)</option><option value="front">Operator side (mirrored)</option></select></label>
-    <label>Arc direction<select id="g-arc" data-g="prog.arc" title="Only if your control also mirrors arcs: G2 and G3 are swapped in the output. Check with a test piece."><option value="std">Standard</option><option value="mir">Mirrored (swap G2/G3)</option></select></label>
     <label>Tool change Z<input id="g-tz" data-g="prog.tz" type="number" step="any" title="Z position (work coordinates) the turret moves to before every tool change. X goes home with G28 U0."></label>
     <label>Stock Ø<input id="g-d" data-g="stock.d" type="number" step="any"></label>
     <label>Stick-out length<input id="g-l" data-g="stock.l" type="number" step="any"></label>
@@ -205,11 +203,10 @@ const def=(type,mat)=>{const M=MAT[mat]||MAT.staal;return Object.assign({type,sm
  bore:{type,t:6,vc:Math.round(M.vc*0.8),fr:0.15,dh:18,ap:1,e:0.3,u:0.3,w:0.05,tf:6,vf:Math.round(M.vf*0.8),ff:0.08,rc:1,pts:[[30,0],[28,-1],[28,-12,'R',0.8],[22,-12],[22,-25],[16,-25]]},
  ithread:{type,t:7,n:600,d:24,p:1.5,zs:4.5,ze:-14,d1:0.2,q:0.05,r:0.05,m:1}
 }[type])};
-const example=()=>({prog:{num:1001,name:'SHAFT D50 M20',mat:'staal',smax:3000,tz:100,side:'rear',arc:'std'},stock:{d:50,l:80,zf:1},sel:2,ops:['face','drill','contour','groove','thread'].map(t=>def(t,'staal'))});
+const example=()=>({prog:{num:1001,name:'SHAFT D50 M20',mat:'staal',smax:3000,tz:100},stock:{d:50,l:80,zf:1},sel:2,ops:['face','drill','contour','groove','thread'].map(t=>def(t,'staal'))});
 let S;try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(!S||!S.ops)S=example();
 if(!(isFinite(S.prog.tz)&&S.prog.tz!==''))S.prog.tz=100;
-if(S.prog.side!=='front')S.prog.side='rear';if(S.prog.arc!=='mir')S.prog.arc='std';
 let hist=[],last=JSON.stringify(S),showAll=false;
 
 const pad=(n,w)=>String(Math.max(0,Math.round(+n||0))).padStart(w,'0');
@@ -271,7 +268,6 @@ function gen(){
  const L=[],W=[],I=[],P=S.prog,K=S.stock,R=K.d/2;
  const add=(t,op=-1)=>L.push({t,op});
  add('%');add(`O${pad(P.num,4)} (${clean(P.name)})`);
- if(P.side==='front'||P.arc==='mir')add(`(${[P.side==='front'?'TOOL POST OPERATOR SIDE - G41/G42 SWAPPED':'',P.arc==='mir'?'G2/G3 SWAPPED':''].filter(Boolean).join(' - ')})`);
  add(`(${clean(MAT[P.mat]?.l)} - STOCK D${f3(K.d).replace(/\.$/,'')} X ${f3(K.l).replace(/\.$/,'')})`);
  add('G21 G40 G99 G18');add('G28 U0.');
  let nb=100;
@@ -333,7 +329,7 @@ function gen(){
     px=x;pz=m.z});
    body.forEach((s,j)=>a(j===body.length-1?`N${n2} ${s}`:s));
    if(o.tf!==o.t){retr(a);css(o.tf,o.vf,o.nf)}else a(g97?`G97 S${Math.round(o.nf)}`:`G96 S${Math.round(o.vf)}`);
-   a(`${o.rc?(ID?'G41 ':'G42 '):''}G0 X${f3(xs)} Z${f3(zs)}`);
+   a(`${o.rc?(ID?'G42 ':'G41 '):''}G0 X${f3(xs)} Z${f3(zs)}`); /* CNC990TDb, front tool post: compensation mirrored (O.D. G41, I.D. G42) */
    a(`G70 P${n1} Q${n2}`);
    if(o.rc)a(`G40 G0 X${f3(ID?Math.max(0,o.dh-2):K.d+5)} Z${f3(zs)}`);
    if(ID)a(`G0 Z${f3(K.zf+5)}`);
@@ -359,7 +355,7 @@ function gen(){
    a(`G1 Z${f3(o.ze)}`);
    a(`N${n2} G1 X${f3(K.d+1)}`);
    if(o.tf!==o.t){retr(a);css(o.tf,o.vf,o.nf)}else a(g97?`G97 S${Math.round(o.nf)}`:`G96 S${Math.round(o.vf)}`);
-   a(`${o.rc?'G42 ':''}G0 X${f3(xs)} Z${f3(zs)}`);
+   a(`${o.rc?'G41 ':''}G0 X${f3(xs)} Z${f3(zs)}`);
    a(`G70 P${n1} Q${n2}`);
    if(o.rc)a(`G40 G0 X${f3(K.d+5)} Z${f3(zs)}`);
    I[i]=`${nd} roughing pass${nd==1?'':'es'} (G73) + finishing · back of ball ${B.ang.toFixed(1)}° (tool ${fmt(o.bk)}°) · ${spd(K.d,Math.max(o.ds,1))}`;
@@ -464,10 +460,6 @@ function gen(){
   if(M8)a('M09');retr(a);a('M01');
  });
  add('');add('M30');add('%');
- /* mirrored control: swap the words in the finished program (comments left alone) */
- const sw=(t,m)=>t.replace(/(\([^)]*\))|\bG(4[12]|[23])\b/g,(x,c,g)=>c?c:m[g]?'G'+m[g]:x);
- const map={};if(P.side==='front')Object.assign(map,{41:'42',42:'41'});if(P.arc==='mir')Object.assign(map,{2:'3',3:'2'});
- if(Object.keys(map).length)L.forEach(l=>{l.t=sw(l.t,map)});
  return{L,W,I};
 }
 
@@ -837,7 +829,7 @@ document.getElementById('copy').onclick=async e=>{const b=e.target;try{await nav
 
 const setEl=document.getElementById('set');
 setEl.addEventListener('input',e=>{const el=e.target,[a,b]=el.dataset.g.split('.');
- if(b==='name'||b==='mat'||b==='side'||b==='arc')S[a][b]=el.value;else{const v=+el.value;if(el.value===''||!isFinite(v))return;S[a][b]=v}
+ if(b==='name'||b==='mat')S[a][b]=el.value;else{const v=+el.value;if(el.value===''||!isFinite(v))return;S[a][b]=v}
  if(b==='mat'){const M=MAT[el.value];S.ops.forEach(o=>{if(o.type==='contour'||o.type==='ball'){o.vc=M.vc;o.vf=M.vf}else if(o.type==='bore'){o.vc=Math.round(M.vc*0.8);o.vf=Math.round(M.vf*0.8)}else if(o.type==='face')o.vc=M.vc;else if(o.type==='groove')o.vc=Math.round(M.vc*0.6);else if(o.type==='igroove'||o.type==='fgroove')o.vc=Math.round(M.vc*0.5)});document.getElementById('ops').innerHTML=opsHTML();snap()}
  out()});
 setEl.addEventListener('change',snap);
