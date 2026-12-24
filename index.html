@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Conversational lathe programmer</title>
+<script type="application/json" id="claude-artifacts-manifest">{"permissions":["full-access"]}</script>
 <meta name="claude:search" content="Conversational CNC programming tool for a lathe with a Fanuc control. You pick operations such as bar feed to a tool used as a bar stop (M00), facing, profile turning (G71/G70), ball turning on a stem (G73/G70), drilling (G74) with optional mouth chamfer, boring, O.D. grooving (G75), I.D. grooving (G75 ID), face grooving (G74), each with optional 45° edge chamfers, O.D. and I.D. threading (G76), enter dimensions and get G-code at once, plus a 2D preview of the workpiece and toolpaths with a built-in playback simulation that removes material move by move. The profile is drawn by dragging points, with chamfers and radii as corner options. Jobs can be saved and opened as files, and a Simulator button copies the code and opens an online G-code simulator. Similar to a conversational lathe programmer or G-code generator.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
@@ -50,6 +51,8 @@ button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 h2{font-size:22px;margin:0 0 10px;line-height:1.1}
 .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
 .bar select{width:auto;flex:1}
+.store{font-size:14px;color:var(--mut)}.store input{flex:1 1 160px;min-height:36px;padding:5px 8px;font:14px "JetBrains Mono",Consolas,monospace}.store button{min-height:36px;font-size:14px;padding:4px 12px}
+.flist{display:grid;gap:4px;margin:-4px 0 12px}.flist:empty{display:none}.flist button{display:flex;justify-content:space-between;gap:10px;text-align:left;min-height:36px;font-weight:500;font-size:14px}.flist button span{color:var(--mut);white-space:nowrap}
 .fmsg{margin:-4px 0 12px;font-size:14px;color:var(--mut);min-height:1em}.fmsg.err{color:var(--warn)}
 .op{border:1px solid var(--line);border-radius:8px;margin-bottom:8px;background:var(--bg)}
 .op.on{border-color:var(--ink);box-shadow:inset 4px 0 0 var(--cut)}
@@ -140,6 +143,8 @@ pre .g{color:#7fb2ff}pre .m{color:#ffb380}pre .c{color:#7d8a80;font-style:italic
     <div id="ops"></div>
     <div class="bar"><button id="undo">Undo</button><button id="ex" title="Delete every operation (Undo brings them back)">Remove all operations</button></div>
     <div class="bar"><button id="fsave" title="Save the workpiece and all operations as a .json file">Save to file</button><button id="fopen" title="Load a previously saved .json file">Open file</button><input type="file" id="fi" accept=".json,application/json" hidden></div>
+    <div class="bar store" id="store"></div>
+    <div id="flist" class="flist"></div>
     <p id="fmsg" class="fmsg" role="status"></p>
   </section>
 
@@ -730,13 +735,49 @@ document.getElementById('ex').onclick=()=>{if(!S.ops.length)return;const n=S.ops
 let dlc=null;(async()=>{try{if(window.claude&&claude.use)dlc=await claude.use('downloads')}catch(e){}})();
 const fmsg=(t,err)=>{const m=document.getElementById('fmsg');m.textContent=t;m.className='fmsg'+(err?' err':'')};
 const fname=ext=>{const n=String(S.prog.name||'').normalize('NFD').replace(/[^\w\- ]/g,'').trim().replace(/\s+/g,'_');return `O${pad(S.prog.num,4)}${n?'_'+n:''}.${ext}`};
+/* where files go: the desktop app writes into a folder path, Chrome/Edge into a folder the person picked once, otherwise downloads */
+const ST={desk:null,inst:null,dir:null};
+const DIRKEY='draaiprogramma-dir';
+const deskDir=()=>{let d='';try{d=localStorage.getItem(DIRKEY)||''}catch(e){}return(d.trim()||'~/CNC').replace(/\/+$/,'')};
+const idb=(mode,fn)=>new Promise((res,rej)=>{let r;try{r=indexedDB.open('draaiprogramma',1)}catch(e){return rej(e)}
+ r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onerror=()=>rej(r.error);
+ r.onsuccess=()=>{try{const tx=r.result.transaction('kv',mode),q=fn(tx.objectStore('kv'));tx.oncomplete=()=>res(q&&q.result);tx.onerror=()=>rej(tx.error)}catch(e){rej(e)}}});
+const canPick=()=>typeof window.showDirectoryPicker==='function'&&window.self===window.top;
+async function dirOK(ask){const h=ST.dir;if(!h)return false;const o={mode:'readwrite'};
+ if(await h.queryPermission(o)==='granted')return true;return ask&&await h.requestPermission(o)==='granted'}
+function storeUI(){const el=document.getElementById('store');if(!el)return;
+ if(ST.desk){el.innerHTML=`<span>Folder</span><input id="sdir" aria-label="Folder for saved files" value="${esc(deskDir())}" spellcheck="false"><button id="sshow" title="Show the folder in the file manager">Show</button>`;return}
+ if(canPick()){el.innerHTML=ST.dir?`<span>Folder: <b>${esc(ST.dir.name)}</b></span><button id="spick">Change</button><button id="sforget" title="Go back to the downloads folder">Use downloads</button>`
+  :`<span>Files go to your downloads folder.</span><button id="spick" title="Pick a folder once, for example your OpenCloud CNC folder; files are then saved straight into it">Choose folder…</button>`;return}
+ el.innerHTML=ST.inst?'<span>Files go to your downloads folder.</span><button id="sinst" hidden>Install as app</button>':'<span>Files go to your downloads folder.</span>';
+ if(ST.inst)ST.inst.state().then(st=>{const b=document.getElementById('sinst');if(!b)return;if(st==='available'||(st==='installed'&&ST.inst.open)){b.hidden=false;b.textContent=st==='installed'?'Open app':'Install as app';b.title='As a desktop app it saves straight into a folder, such as your OpenCloud folder'}}).catch(()=>{})}
+(async()=>{try{if(canPick())ST.dir=await idb('readonly',st=>st.get('dir'))||null}catch(e){}storeUI()})();
+(async()=>{try{if(window.claude&&claude.use){const d=await claude.use('desktop');if(d&&d.fs){ST.desk=d;try{d.app.dock.setIcon(appIcon()).catch(()=>{})}catch(e){}}else ST.inst=d&&d.install||null;storeUI()}}catch(e){}})();
+function appIcon(){const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');
+ g.fillStyle='#1f4fb8';g.fillRect(0,0,256,256);g.fillStyle='#14181c';g.fillRect(22,70,46,116);
+ g.fillStyle='#c3ccd3';g.beginPath();g.moveTo(68,92);g.lineTo(150,92);g.lineTo(150,110);g.lineTo(206,110);g.lineTo(218,122);g.lineTo(218,134);g.lineTo(206,146);g.lineTo(150,146);g.lineTo(150,164);g.lineTo(68,164);g.closePath();g.fill();
+ g.fillStyle='#ff6a13';g.beginPath();g.moveTo(232,62);g.lineTo(206,104);g.lineTo(244,92);g.closePath();g.fill();return c.toDataURL('image/png')}
+const storeEl=document.getElementById('store');
+storeEl.addEventListener('change',e=>{if(e.target.id==='sdir'){try{localStorage.setItem(DIRKEY,e.target.value.trim())}catch(x){}fmsg(`Files are saved in ${deskDir()}.`)}});
+storeEl.addEventListener('click',async e=>{const id=e.target.id;
+ if(id==='sshow'&&ST.desk){try{await ST.desk.fs.mkdir(deskDir(),{recursive:true});await ST.desk.shell.showItemInFolder(deskDir())}catch(x){fmsg(`Can't open ${deskDir()} (${x.message}).`,1)}}
+ if(id==='spick'){try{const h=await window.showDirectoryPicker({id:'cnc',mode:'readwrite',startIn:ST.dir||'documents'});ST.dir=h;try{await idb('readwrite',st=>st.put(h,'dir'))}catch(x){}storeUI();fmsg(`Files are saved in the folder ${h.name}.`)}catch(x){if(x&&x.name!=='AbortError')fmsg(`Can't use that folder (${x.message}).`,1)}}
+ if(id==='sforget'){ST.dir=null;try{await idb('readwrite',st=>st.delete('dir'))}catch(x){}storeUI();fmsg('Files go to your downloads folder again.')}
+ if(id==='sinst'&&ST.inst){try{const st=await ST.inst.state();await(st==='installed'&&ST.inst.open?ST.inst.open():ST.inst.request())}catch(x){fmsg(`Installing failed (${x.message}).`,1)}}});
 async function saveFile(name,text){
+ if(ST.desk){const dir=deskDir(),path=`${dir}/${name}`;
+  try{await ST.desk.fs.mkdir(dir,{recursive:true});const was=await ST.desk.fs.exists(path);await ST.desk.fs.writeFile(path,text,'utf8');return{ok:1,where:path,replaced:was}}
+  catch(e){return`Saving to ${dir} failed (${e.message}).`}}
+ if(ST.dir){try{if(!await dirOK(true))throw new Error('no permission for the folder');let was=true;try{await ST.dir.getFileHandle(name)}catch(x){was=false}
+  const fh=await ST.dir.getFileHandle(name,{create:true}),w=await fh.createWritable();await w.write(text);await w.close();return{ok:1,where:`${ST.dir.name}/${name}`,replaced:was}}
+  catch(e){return`Saving in the folder ${ST.dir.name} failed (${e.message}). Choose the folder again, or use downloads.`}}
  if(dlc){try{await dlc.save({filename:name,data:text});return'ok'}catch(e){return e&&e.code==='declined'?'no':'Saving failed ('+(e&&e.code||'unknown')+').'}}
  if(window.claude)return'Downloading is not available in this view. Use Copy instead.';
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/plain'}));a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000);return'ok'}
+const savedMsg=(r,what)=>r.where?`${what} saved to ${r.where}${r.replaced?' (replaced the earlier file)':''}.`:`${what} saved as a download.`;
 document.getElementById('fsave').onclick=async()=>{const n=fname('json');const r=await saveFile(n,JSON.stringify({app:'draaiprogramma',v:1,data:S},null,1));
- if(r==='ok')fmsg(`Saved as ${n}: ${S.ops.length} operation${S.ops.length==1?'':'s'}.`);else if(r!=='no')fmsg(r,1)};
-document.getElementById('dl').onclick=async()=>{const r=await saveFile(fname('txt'),code+'\n');if(r!=='ok'&&r!=='no')fmsg(r,1)};
+ if(r==='ok'||r.ok)fmsg(r.ok?savedMsg(r,`Program (${S.ops.length} operation${S.ops.length==1?'':'s'})`):`Saved as ${n}: ${S.ops.length} operation${S.ops.length==1?'':'s'}.`);else if(r!=='no')fmsg(r,1)};
+document.getElementById('dl').onclick=async()=>{const r=await saveFile(fname('txt'),code+'\n');if(r.ok)fmsg(savedMsg(r,'G-code'));else if(r!=='ok'&&r!=='no')fmsg(r,1)};
 const sPlay=document.getElementById('sPlay'),sPos=document.getElementById('sPos'),sTxt=document.getElementById('sTxt');
 let hlOp=-2;
 function simUI(){
@@ -772,7 +813,21 @@ document.getElementById('sim').addEventListener('click',async()=>{const m=docume
  let ok=false;try{await navigator.clipboard.writeText(txt);ok=true}catch(x){}
  if(ok){m.className='fmsg';m.innerHTML=`<span>Step 1 done: ${n} lines of G-code copied.</span>${link}<span>Step 2: in the simulator, click in the program editor, select all (Ctrl+A) and paste (Ctrl+V).</span>`;return}
  m.className='fmsg err';m.innerHTML=`<span>Automatic copy was refused by the browser. Use Download, then Import file in the simulator.</span>${link}`});
-document.getElementById('fopen').onclick=()=>document.getElementById('fi').click();
+const flist=document.getElementById('flist');
+document.getElementById('fopen').onclick=async()=>{
+ if(ST.desk){const dir=deskDir();if(flist.childElementCount){flist.innerHTML='';return}
+  try{const es=(await ST.desk.fs.readdir(dir)).filter(x=>x.isFile&&/\.json$/i.test(x.name));
+   const it=await Promise.all(es.map(async x=>{try{return{n:x.name,t:(await ST.desk.fs.stat(`${dir}/${x.name}`)).mtimeMs}}catch(e){return{n:x.name,t:0}}}));
+   it.sort((a,b)=>b.t-a.t);
+   if(!it.length){fmsg(`No saved programs in ${dir} yet.`);return}
+   flist.innerHTML=it.slice(0,30).map(x=>`<button data-f="${esc(x.n)}">${esc(x.n)}<span>${x.t?new Date(x.t).toLocaleString('nl-NL',{dateStyle:'short',timeStyle:'short'}):''}</span></button>`).join('');
+   fmsg(`${it.length} program${it.length==1?'':'s'} in ${dir}. Pick one, or press Open file again to close the list.`)}
+  catch(e){fmsg(e.message.startsWith('ENOENT')?`The folder ${dir} doesn't exist yet: save a program first.`:`Can't read ${dir} (${e.message}).`,1)}
+  return}
+ if(ST.dir&&typeof window.showOpenFilePicker==='function'){try{const[h]=await window.showOpenFilePicker({id:'cnc',startIn:ST.dir,types:[{description:'Lathe program',accept:{'application/json':['.json']}}]});const f=await h.getFile();loadText(f.name,await f.text())}catch(x){if(x&&x.name!=='AbortError')fmsg(`Can't open that file (${x.message}).`,1)}return}
+ document.getElementById('fi').click()};
+flist.addEventListener('click',async e=>{const b=e.target.closest('[data-f]');if(!b||!ST.desk)return;
+ try{loadText(b.dataset.f,await ST.desk.fs.readFile(`${deskDir()}/${b.dataset.f}`,'utf8'));flist.innerHTML=''}catch(x){fmsg(`Can't read ${b.dataset.f} (${x.message}).`,1)}});
 function normal(d){
  if(d&&d.data)d=d.data;
  if(!d||!Array.isArray(d.ops))throw'No operations found in this file.';
@@ -782,10 +837,11 @@ function normal(d){
   if(b.pts)b.pts=b.pts.filter(p=>Array.isArray(p)&&isFinite(p[0])&&isFinite(p[1])).map(p=>[+p[0],+p[1]].concat(p[2]==='C'||p[2]==='R'?[p[2],+p[3]||0]:[]));return b});
  if(!ops.length)throw'No usable operations found in this file.';
  return{prog,stock,sel:Math.min(+d.sel||0,ops.length-1),ops,skip:d.ops.length-ops.length}}
-document.getElementById('fi').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
- try{const n=normal(JSON.parse(await f.text()));const skip=n.skip;delete n.skip;S=n;selPt=-1;snap();all();
-  fmsg(`${f.name} loaded: ${S.ops.length} operation${S.ops.length==1?'':'s'}.${skip?` ${skip} unknown skipped.`:''} Undo brings back the previous program.`)}
- catch(x){fmsg(typeof x==='string'?x:`${f.name} is not a valid program file.`,1)}};
+function loadText(name,text){
+ try{const n=normal(JSON.parse(text));const skip=n.skip;delete n.skip;S=n;selPt=-1;snap();all();
+  fmsg(`${name} loaded: ${S.ops.length} operation${S.ops.length==1?'':'s'}.${skip?` ${skip} unknown skipped.`:''} Undo brings back the previous program.`)}
+ catch(x){fmsg(typeof x==='string'?x:`${name} is not a valid program file.`,1)}}
+document.getElementById('fi').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;loadText(f.name,await f.text())};
 document.getElementById('all').onchange=e=>{showAll=e.target.checked;draw()};
 document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key==='z'&&!/INPUT|SELECT/.test(document.activeElement.tagName)){e.preventDefault();document.getElementById('undo').click()}});
 document.getElementById('copy').onclick=async e=>{const b=e.target;try{await navigator.clipboard.writeText(code);b.textContent='Copied'}catch(x){const r=document.createRange();r.selectNodeContents(document.getElementById('code'));const s=getSelection();s.removeAllRanges();s.addRange(r);b.textContent='Selected, press Ctrl+C'}setTimeout(()=>b.textContent='Copy',1800)};
